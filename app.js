@@ -114,7 +114,7 @@ function canEdit(d){return S.user.role=='manager'||(S.user.role=='admin'&&S.user
 function canUpload(){return S.user.role!='employee'||true}
 
 function loginView(){
- root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الموظف</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
+ root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الحساب</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
 async function boot(){S.side=false;S.sel=null;S.docs=await api.list();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
@@ -174,7 +174,7 @@ function previewHtml(d){
  ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
  ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
  <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
- ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)} · ${esc(v.note)}</div></div>${v.fname?`<a data-dl="${v.n}">تحميل</a>`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
+ ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)}${v.at?' · '+new Date(v.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):''} · السبب: ${esc(v.note)}</div>${v.sha?`<div class="code" dir="ltr" style="font-size:10px;color:var(--mu)">SHA-256: ${v.sha.slice(0,16)}…</div>`:''}</div>${v.fname?`<a data-dl="${v.n}">تحميل</a>${v.sha?` <a data-vf="${v.n}">تحقق</a>`:''}`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
  <div class="sec">آخر الحركات</div>
  ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
  </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button><button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
@@ -191,6 +191,7 @@ function bind(){
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
   try{const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
+ $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){alert(err.message)}b.textContent='تحقق'});
  $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
   const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n);if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
@@ -212,10 +213,11 @@ function uploadModal(){
   let warn='';if(file){try{await api.attach(n.id,file)}catch(e){warn='تم إنشاء المستند لكن الملف ما اترفعش: '+e.message}}
   S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render();if(warn)alert(warn)}catch(e){m.querySelector('#ok').disabled=false;m.querySelector('#ok').textContent='حفظ';alert(e.message)}}}
 function newVersion(){const d=S.docs.find(x=>x.id==S.sel);
- const m=modal(`<h3>رفع نسخة جديدة</h3><label>ملاحظة عن النسخة (مثال: تعديل بند الكميات)</label><input id="vn"><label>الملف (PDF أو صورة)</label><input type="file" id="vf" accept=".pdf,image/*"><label>أو التقط صورة بالكاميرا</label><input type="file" id="vc" accept="image/*" capture="environment"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">رفع</button><button class="btn" id="no">إلغاء</button></div>`);
+ const m=modal(`<h3>رفع نسخة جديدة</h3><label>سبب النسخة الجديدة (إجباري، مثال: تعديل بند الكميات)</label><input id="vn"><label>الملف (PDF أو صورة)</label><input type="file" id="vf" accept=".pdf,image/*"><label>أو التقط صورة بالكاميرا</label><input type="file" id="vc" accept="image/*" capture="environment"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">رفع</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{const b=m.querySelector('#ok');b.disabled=true;b.textContent='جاري الرفع...';const file=m.querySelector('#vf').files[0]||m.querySelector('#vc').files[0];
-  try{let n=await api.newVersion(d.id,m.querySelector('#vn').value||'نسخة جديدة');Object.assign(d,n);
+  const why=m.querySelector('#vn').value.trim();if(why.length<3){b.disabled=false;b.textContent='رفع';m.querySelector('#vn').focus();alert('اكتب سبب النسخة الجديدة (3 حروف على الأقل)');return}
+  try{let n=await api.newVersion(d.id,why);Object.assign(d,n);
    if(file){try{n=await api.attach(d.id,file);Object.assign(d,n)}catch(e){alert('النسخة اتعملت لكن الملف ما اترفعش: '+e.message)}}
    m.remove();render()}catch(e){b.disabled=false;b.textContent='رفع';alert(e.message)}}}
 function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
