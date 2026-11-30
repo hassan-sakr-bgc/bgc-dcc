@@ -1,0 +1,186 @@
+(function(){
+const CFG=window.DCC_CONFIG,PROJ=CFG.project;
+const SECS=[
+ [1,'العقود','fa-file-signature',['عقد رئيسي','ملحق عقد','مقترح أعمال إضافية','عقد مورد 1','عقد مورد 2','عقد مورد 3','عقد مقاول باطن 1','عقد مقاول باطن 2','عقد مقاول باطن 3']],
+ [2,'المالية','fa-coins',['الموازنة','العقد التجاري','جدول التدفق النقدي','تقرير ضبط التكاليف','صور الفواتير','الأعمال التغييرية','طلب نقدية صغيرة','اتفاق مالي']],
+ [3,'محاضر الاجتماعات','fa-people-group',['مجلس الإدارة','العميل / BGC','الموقع','الاجتماعات الدولية','الموردين','مقاولي الباطن']],
+ [4,'التقارير','fa-chart-line',['التقرير اليومي للبرنامج','التقرير اليومي للموقع (EMC)','تقارير فنية','تقارير سلامة','أخرى']],
+ [5,'الأفراد والتنظيم','fa-users',['الهيكل التنظيمي','قائمة وبيانات العاملين','السيرة الذاتية','تقييم العاملين']],
+ [6,'الطلبات','fa-clipboard-list',['طلب مواد من القسم','طلب مواد للعميل','طلب مواد للمقاول','طلب مساعدة','مهمات سلامة','أخرى']],
+ [7,'الخطابات والمذكرات','fa-envelope',['خطاب للعملاء','خطاب من العملاء','خطاب لمكتب BGC','خطاب من مكتب BGC','خطاب انضباط صادر','خطاب انضباط وارد','خطاب للموردين','خطاب من الموردين','خطاب لمقاولي الباطن','خطاب من مقاولي الباطن','مذكرة واردة','مذكرة صادرة','أخرى']],
+ [8,'الإدارة','fa-building',['سياسة BGC','بيانات العاملين','كشف الحضور','العقود','إجازات الموظفين','ضمانات الموظفين','اللوائح العامة']],
+ [9,'إدارة الأصول','fa-boxes-stacked',['مباني','سيارات','أثاث','منقولات','عدد وأدوات','أجهزة IT','نسخ مستندات']]];
+const ST={draft:'مسودة',review:'قيد الاعتماد',approved:'معتمد'};
+const ROLES={manager:'مدير الأرشيف',admin:'أدمن القسم',employee:'موظف'};
+const NOW=new Date('2026-11-30T12:00:00');
+const D=s=>new Date(s+'T12:00:00');
+const fmt=d=>{d=new Date(d);return d.getDate()+' '+['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][d.getMonth()]};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const days=d=>Math.ceil((new Date(d)-NOW)/864e5);
+const codeOf=x=>`${PROJ}-${x.sec}.${x.typ}-${String(x.ser).padStart(4,'0')}`;
+
+/* ---------- demo data layer (localStorage) ---------- */
+const demoUsers=[
+ {code:'M001',secret:'1111',name:'أ/ ميرنا',role:'manager',sec:null},
+ {code:'A001',secret:'2222',name:'م. حسن صقر',role:'admin',sec:1},
+ {code:'A002',secret:'3333',name:'أ/ محمود سامي',role:'admin',sec:2},
+ {code:'E001',secret:'4444',name:'م. كريم فؤاد',role:'employee',sec:null}];
+function seed(){
+ const docs=[];let id=1;
+ const add=(sec,typ,title,owner,date,status,exp,size)=>docs.push({id:id++,sec,typ,ser:0,title,owner,date,status,exp,size,shared:[],vers:[{n:1,by:owner,date,note:'الرفع الأصلي'}],log:[{who:owner,what:'رفع المستند',at:date}]});
+ const T=[
+ [1,3,'مقترح أعمال إضافية — بند السباكة','م. كريم فؤاد','2026-11-27','review',null,1.2],
+ [1,2,'ملحق عقد 2 — أعمال إضافية الشروق','م. حسن صقر','2026-11-22','review',null,3.4],
+ [1,7,'عقد مقاول باطن — النيل للخرسانة','أ/ محمود سامي','2026-11-18','approved','2027-03-01',5.8],
+ [1,4,'عقد مورد — حديد تسليح (الدفعة 3)','أ/ ميرنا','2026-11-03','approved','2026-12-15',4.1],
+ [1,5,'عقد مورد — أسمنت أسوان (دفعة 2)','أ/ ميرنا','2026-10-29','approved','2027-02-10',2.7],
+ [1,8,'عقد مقاول باطن — أعمال الحفر','أ/ محمود سامي','2026-10-14','approved','2026-12-20',6.3],
+ [1,2,'ملحق عقد 1 — تعديل الجدول الزمني','م. حسن صقر','2026-10-02','approved',null,0.9],
+ [1,6,'عقد مورد — أخشاب وشدة معدنية','أ/ ميرنا','2026-09-18','approved','2026-12-28',3.1],
+ [1,9,'عقد مقاول باطن — أعمال الكهرباء','أ/ محمود سامي','2026-08-30','approved','2027-06-30',7.5],
+ [1,1,'عقد العميل الرئيسي — برج الشروق','أ/ محمود سامي','2026-01-05','approved','2027-12-31',12.4],
+ [2,1,'الموازنة التقديرية 2026','أ/ محمود سامي','2026-11-10','approved',null,1.8],
+ [2,5,'فاتورة توريد حديد — نوفمبر','أ/ محمود سامي','2026-11-25','draft',null,0.6],
+ [2,7,'طلب نقدية صغيرة — موقع الشروق','م. كريم فؤاد','2026-11-26','review',null,0.2],
+ [3,2,'محضر اجتماع العميل — الأسبوعي','م. حسن صقر','2026-11-24','approved',null,0.4],
+ [4,2,'التقرير اليومي للموقع — 29 نوفمبر','م. كريم فؤاد','2026-11-29','approved',null,1.1],
+ [4,4,'تقرير سلامة شهري — نوفمبر','م. كريم فؤاد','2026-11-28','review',null,2.2],
+ [7,1,'خطاب للعميل — طلب تمديد','أ/ ميرنا','2026-11-20','approved',null,0.3],
+ [9,2,'رخصة سيارة النقل 4412','أ/ ميرنا','2026-09-01','approved','2026-12-12',0.5]];
+ T.forEach(t=>add(...t));
+ const ser={};
+ docs.forEach(d=>{const k=d.sec+'.'+d.typ;ser[k]=(ser[k]||0)+1;d.ser=ser[k]});
+ // make sample #9 (hardened rebar) have 3 versions
+ const d=docs.find(x=>x.sec==1&&x.typ==4);d.ser=9;
+ d.vers=[{n:3,by:'م. حسن صقر',date:'2026-11-27',note:'تعديل بند الكميات'},{n:2,by:'أ/ ميرنا',date:'2026-11-12',note:'ملحق الأسعار'},{n:1,by:'أ/ ميرنا',date:'2026-11-03',note:'الرفع الأصلي'}];
+ d.log=[{who:'أ/ محمود سامي',what:'اعتمد المستند',at:'2026-11-28 10:41'},{who:'م. حسن صقر',what:'رفع النسخة V3',at:'2026-11-27 15:02'},{who:'أ/ محمود سامي',what:'فتح المستند للاطلاع',at:'2026-11-27 16:20'}];
+ return docs}
+const demo={
+ load(){let s=localStorage.getItem('dcc_demo_v1');if(!s){s=JSON.stringify(seed());localStorage.setItem('dcc_demo_v1',s)}return JSON.parse(s)},
+ save(d){localStorage.setItem('dcc_demo_v1',JSON.stringify(d))},
+ async login(c,s){const u=demoUsers.find(u=>u.code==c.trim().toUpperCase()&&u.secret==s.trim());if(!u)throw new Error('الكود أو الرقم السري غير صحيح');return{token:'demo',user:u}},
+ async list(){return this.load()},
+ async add(doc,user){const d=this.load();const ser=Math.max(0,...d.filter(x=>x.sec==doc.sec&&x.typ==doc.typ).map(x=>x.ser))+1;
+  const n={id:Math.max(0,...d.map(x=>x.id))+1,...doc,ser,owner:user.name,date:NOW.toISOString().slice(0,10),status:'draft',shared:[],vers:[{n:1,by:user.name,date:'2026-11-30',note:'الرفع الأصلي'}],log:[{who:user.name,what:'رفع المستند',at:'2026-11-30 '+new Date().toTimeString().slice(0,5)}]};
+  d.unshift(n);this.save(d);return n},
+ async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
+const api=demo; // swapped for Supabase adapter in api.js when configured
+window.DCC_API=api;
+
+/* ---------- app ---------- */
+let S={user:null,docs:[],sec:1,tab:'all',flt:'all',q:'',sel:null,side:false};
+const root=document.getElementById('root');
+if(CFG.stagingBanner)document.getElementById('stg').style.display='block';
+
+function visible(){const u=S.user;return S.docs.filter(d=>u.role=='manager'||(u.role=='admin'&&d.sec==u.sec)||(d.shared||[]).includes(u.code)||d.owner==u.name&&u.role=='employee')}
+function eff(d){if(d.exp&&days(d.exp)<0)return 'exp';return d.status}
+function mkExp(d){return d.exp&&days(d.exp)>=0&&days(d.exp)<=30}
+function canEdit(d){return S.user.role=='manager'||(S.user.role=='admin'&&S.user.sec==d.sec)}
+function canUpload(){return S.user.role!='employee'||true}
+
+function loginView(){
+ root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الموظف</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${api===demo?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
+ const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;sessionStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
+ lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
+async function boot(){S.docs=await api.list();const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
+function render(){
+ const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||V.some(d=>d.sec==s[0]));
+ if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
+ const sec=SECS.find(s=>s[0]==S.sec);
+ const cnt=n=>V.filter(d=>d.sec==n).length;
+ let L=V.filter(d=>d.sec==S.sec);
+ if(S.flt=='all'){}else{L=V;if(S.flt=='week')L=L.filter(d=>days(d.date)>=-7);if(S.flt=='pending')L=L.filter(d=>d.status=='review');if(S.flt=='soon')L=L.filter(mkExp);if(S.flt=='expired')L=L.filter(d=>d.exp&&days(d.exp)<0)}
+ if(S.flt=='all'&&S.tab!='all')L=L.filter(d=>d.typ==S.tab);
+ if(S.q){const q=S.q.toLowerCase();L=V.filter(d=>codeOf(d).toLowerCase().includes(q)||d.title.toLowerCase().includes(q))}
+ const tabsDef=sec[3].map((t,i)=>[i+1,t]);
+ const groups=S.sec==1?[['all','الكل'],[1,'العقود الرئيسية','1.1'],[2,'الملاحق','1.2'],[3,'مقترحات إضافية','1.3'],['sup','عقود الموردين','1.4-1.6'],['sub','عقود مقاولي الباطن','1.7-1.9']]:[['all','الكل'],...tabsDef.map(t=>[t[0],t[1],S.sec+'.'+t[0]])];
+ const inTab=d=>S.tab=='all'||(S.tab=='sup'?d.typ>=4&&d.typ<=6:S.tab=='sub'?d.typ>=7:d.typ==S.tab);
+ if(S.flt=='all'&&!S.q)L=V.filter(d=>d.sec==S.sec&&inTab(d));
+ const soon=V.filter(mkExp).length,pend=V.filter(d=>d.status=='review').length;
+ const alerts=soon+V.filter(d=>d.exp&&days(d.exp)<0).length;
+ const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
+ const fl=(k,t,n)=>`<div class="fi ${S.flt==k?'on':''}" data-f="${k}"><i class="fa-solid ${k=='all'?'fa-circle':k=='soon'?'fa-bell':k=='pending'?'fa-filter':'fa-square'}" ${k=='all'?'style="font-size:8px"':''}></i>${t}${n!=null?`<span class="n">${n}</span>`:''}</div>`;
+ root.innerHTML=`
+ <div class="top"><button class="ic menu-btn" id="mb"><i class="fa-solid fa-bars"></i></button><span class="brand">BGC-DCC</span><span class="crumb">الأرشيف / ${esc(sec[1])} — مشروع ${PROJ}</span><span class="sp"></span>
+ <div class="search"><i class="fa-solid fa-magnifying-glass"></i>&nbsp;<input id="q" placeholder="دوّر بالكود… أو بأي كلمة من جوه المستند (OCR)" value="${esc(S.q)}"></div>
+ <button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
+ <div class="av" id="av" title="خروج">${esc(u.name.replace(/^(أ\/|م\.)\s*/,'')[0])}</div></div>
+ <div class="drawer-bg ${S.side?'open':''}" id="dbg"></div>
+ <div class="app">
+ <div class="side ${S.side?'open':''}">
+  <div class="hd" style="display:none"></div>
+  <h6>المجلدات — مشروع ${PROJ} · ${ROLES[u.role]}</h6>
+  ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
+  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}
+  ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
+  <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
+ </div>
+ <div class="main">
+  <div class="bar"><button class="btn p" id="up"><i class="fa-solid fa-upload"></i> رفع مستند</button>
+   <span style="color:var(--mu)">${L.length} مستند</span></div>
+  ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
+  <div class="hint">الكود <b>${PROJ}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
+  <div class="list"><table><thead><tr><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
+  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b></td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=6 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
+  </tbody></table>
+  <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div><span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
+ </div>
+ ${sel?previewHtml(sel):''}</div>`;
+ bind();}
+function stBadge(d){if(mkExp(d))return `<span class="st exp">ينتهي ${fmt(d.exp)}</span>`;if(d.exp&&days(d.exp)<0)return '<span class="st exp">منتهي</span>';return `<span class="st ${d.status}">${ST[d.status]}</span>`}
+function previewHtml(d){
+ const ce=canEdit(d),sec=SECS.find(s=>s[0]==d.sec);
+ return `<div class="prev"><div class="hd"><span id="pc" style="cursor:pointer;margin-inline-end:10px"><i class="fa-solid fa-chevron-right"></i></span>معاينة المستند</div><div class="bd">
+ <div class="page"><div style="width:60%"></div><div></div><div style="width:80%"></div><div style="width:50%"></div>${d.status=='approved'?'<span class="stamp">معتمد</span>':''}</div>
+ <h3 style="margin:0 0 8px">${esc(d.title)}</h3>
+ <div><span class="code">${codeOf(d)}</span> · ${esc(sec[1])} / ${esc(sec[3][d.typ-1])}</div>
+ <div style="color:var(--mu);margin-top:6px">المالك: ${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div>
+ <div class="seg">${['approved','review','draft'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${ce?'':'disabled'}>${ST[k]}</button>`).join('')}</div>
+ ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
+ ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
+ <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
+ ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)} · ${esc(v.note)}</div></div><a data-dl="1">تحميل</a></div>`).join('')}
+ <div class="sec">آخر الحركات</div>
+ ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
+ </div><div class="foot"><button class="btn p" data-dl="1">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button></div></div>`}
+function bind(){
+ const $=s=>root.querySelectorAll(s);
+ q.onkeydown=e=>{if(e.key=='Enter'){S.q=q.value.trim();render()}};
+ av.onclick=lo.onclick=()=>{sessionStorage.clear();S.user=null;loginView()};
+ mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
+ bell.onclick=()=>{S.flt='soon';S.sel=null;render()};
+ $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});
+ $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}S.flt=e.dataset.f;S.q='';S.side=false;render()});
+ $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;render()});
+ $('[data-d]').forEach(e=>e.onclick=()=>{S.sel=+e.dataset.d;api.log&&api.log(S.sel,S.user,'فتح المستند للاطلاع');render()});
+ const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
+ $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
+  const n=await api.patch(d.id,x=>{x.status=k;x.log.unshift({who:S.user.name,what:'غيّر الحالة إلى '+ST[k],at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);render()});
+ $('[data-dl]').forEach(b=>b.onclick=e=>{e.stopPropagation();alert('التحميل متاح بعد ربط التخزين (المرحلة القادمة).')});
+ up.onclick=uploadModal;
+ const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
+ const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;
+}
+function modal(h){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.appendChild(m);return m}
+function uploadModal(){
+ const u=S.user,secs=SECS.filter(s=>u.role=='manager'||u.role!='manager'&&(u.role=='admin'?s[0]==u.sec:true));
+ const m=modal(`<h3>رفع مستند</h3><label>القسم</label><select id="us">${secs.map(s=>`<option value="${s[0]}" ${s[0]==S.sec?'selected':''}>${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="ut"></select><label>العنوان</label><input id="ui" placeholder="مثال: عقد مورد — حديد تسليح"><label>تاريخ الانتهاء (اختياري)</label><input id="ue" type="date"><label>الملف</label><input type="file" id="uf" accept=".pdf,image/*"><div class="hint" style="padding:10px 0;border:0">الكود المتوقع: <b class="code" id="uc"></b></div><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
+ const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#us').value);m.querySelector('#ut').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('');g()};
+ const g=()=>{const s=+m.querySelector('#us').value,t=+m.querySelector('#ut').value;const ser=Math.max(0,...S.docs.filter(x=>x.sec==s&&x.typ==t).map(x=>x.ser))+1;m.querySelector('#uc').textContent=codeOf({sec:s,typ:t,ser})};
+ m.querySelector('#us').onchange=f;m.querySelector('#ut').onchange=g;f();
+ m.querySelector('#no').onclick=()=>m.remove();
+ m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}
+  const file=m.querySelector('#uf').files[0];
+  const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
+  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render()}}
+async function newVersion(){const d=S.docs.find(x=>x.id==S.sel);const note=prompt('ملاحظة عن النسخة الجديدة (مثال: تعديل بند الكميات)');if(note===null)return;
+ const n=await api.patch(d.id,x=>{const v=x.vers[0].n+1;x.vers.unshift({n:v,by:S.user.name,date:'2026-11-30',note:note||'نسخة جديدة'});x.status='draft';x.log.unshift({who:S.user.name,what:'رفع النسخة V'+v,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);render()}
+function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
+ const m=modal(`<h3>مشاركة المستند</h3><label>كود الموظف</label><input id="sc" dir="ltr" placeholder="E001"><p style="color:var(--mu);font-size:12px">الموظف هيشوف المستند ده بس.</p><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">مشاركة</button><button class="btn" id="no">إلغاء</button></div>`);
+ m.querySelector('#no').onclick=()=>m.remove();
+ m.querySelector('#ok').onclick=async()=>{const c=m.querySelector('#sc').value.trim().toUpperCase();if(!c)return;const n=await api.patch(d.id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);m.remove();render()}}
+function auditView(){const all=S.docs.flatMap(d=>d.log.map(l=>({...l,c:codeOf(d)}))).slice(0,60);
+ modal(`<h3>سجل الحركات</h3>${all.map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)} <span class="code">${l.c}</span><div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}`)}
+const saved=sessionStorage.getItem('dcc_s');
+if(saved){try{S.user=JSON.parse(saved).user;boot()}catch(e){loginView()}}else loginView();
+})();
