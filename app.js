@@ -63,8 +63,25 @@ const demo={
  async add(doc,user){const d=this.load();const ser=Math.max(0,...d.filter(x=>x.sec==doc.sec&&x.typ==doc.typ).map(x=>x.ser))+1;
   const n={id:Math.max(0,...d.map(x=>x.id))+1,...doc,ser,owner:user.name,date:NOW.toISOString().slice(0,10),status:'draft',shared:[],vers:[{n:1,by:user.name,date:'2026-11-30',note:'الرفع الأصلي'}],log:[{who:user.name,what:'رفع المستند',at:'2026-11-30 '+new Date().toTimeString().slice(0,5)}]};
   d.unshift(n);this.save(d);return n},
+ async setStatus(id,k){return this.patch(id,x=>{x.status=k;x.log.unshift({who:S.user.name,what:'غيّر الحالة إلى '+ST[k],at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
+ async newVersion(id,note){return this.patch(id,x=>{const v=x.vers[0].n+1;x.vers.unshift({n:v,by:S.user.name,date:'2026-11-30',note:note||'نسخة جديدة'});x.status='draft';x.log.unshift({who:S.user.name,what:'رفع النسخة V'+v,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
+ async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
-const api=demo; // swapped for Supabase adapter in api.js when configured
+
+const sb=CFG.supabaseUrl?{
+ async rpc(f,a){const r=await fetch(CFG.supabaseUrl+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'Content-Type':'application/json','Content-Profile':CFG.schema,'Accept-Profile':CFG.schema},body:JSON.stringify(a)});
+  const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}
+  if(!r.ok){const m=(d&&d.message)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){sessionStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
+ tok(){return JSON.parse(sessionStorage.getItem('dcc_s')||'{}').token},
+ async login(c,s){return this.rpc('login',{p_code:c,p_secret:s})},
+ async list(){return this.rpc('list',{p_token:this.tok()})},
+ async add(d){return this.rpc('add',{p_token:this.tok(),p_sec:d.sec,p_typ:d.typ,p_title:d.title,p_exp:d.exp,p_size:d.size})},
+ async setStatus(id,k){return this.rpc('set_status',{p_token:this.tok(),p_id:id,p_status:k})},
+ async newVersion(id,n){return this.rpc('new_version',{p_token:this.tok(),p_id:id,p_note:n})},
+ async share(id,c){return this.rpc('share',{p_token:this.tok(),p_id:id,p_code:c})},
+ async log(id){try{await this.rpc('log_view',{p_token:this.tok(),p_id:id})}catch(e){}}
+}:null;
+const api=sb||demo;
 window.DCC_API=api;
 
 /* ---------- app ---------- */
@@ -79,10 +96,10 @@ function canEdit(d){return S.user.role=='manager'||(S.user.role=='admin'&&S.user
 function canUpload(){return S.user.role!='employee'||true}
 
 function loginView(){
- root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الموظف</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${api===demo?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
+ root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الموظف</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;sessionStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
-async function boot(){S.docs=await api.list();const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
+async function boot(){S.side=false;S.sel=null;S.docs=await api.list();const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
 function render(){
  const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||V.some(d=>d.sec==s[0]));
  if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
@@ -125,7 +142,7 @@ function render(){
   </tbody></table>
   <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div><span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
  </div>
- ${sel?previewHtml(sel):''}</div>${sel?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
+ ${sel?previewHtml(sel):''}</div>${sel||S.side?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
  bind();}
 function stBadge(d){if(mkExp(d))return `<span class="st exp">ينتهي ${fmt(d.exp)}</span>`;if(d.exp&&days(d.exp)<0)return '<span class="st exp">منتهي</span>';return `<span class="st ${d.status}">${ST[d.status]}</span>`}
 function previewHtml(d){
@@ -155,7 +172,7 @@ function bind(){
  $('[data-d]').forEach(e=>e.onclick=()=>{S.sel=+e.dataset.d;api.log&&api.log(S.sel,S.user,'فتح المستند للاطلاع');render()});
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
-  const n=await api.patch(d.id,x=>{x.status=k;x.log.unshift({who:S.user.name,what:'غيّر الحالة إلى '+ST[k],at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);render()});
+  try{const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
  $('[data-dl]').forEach(b=>b.onclick=e=>{e.stopPropagation();alert('التحميل متاح بعد ربط التخزين (المرحلة القادمة).')});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
  const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
@@ -171,14 +188,14 @@ function uploadModal(){
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}
   const file=m.querySelector('#uf').files[0];
-  const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
-  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render()}}
+  try{const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
+  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render()}catch(e){alert(e.message)}}}
 async function newVersion(){const d=S.docs.find(x=>x.id==S.sel);const note=prompt('ملاحظة عن النسخة الجديدة (مثال: تعديل بند الكميات)');if(note===null)return;
- const n=await api.patch(d.id,x=>{const v=x.vers[0].n+1;x.vers.unshift({n:v,by:S.user.name,date:'2026-11-30',note:note||'نسخة جديدة'});x.status='draft';x.log.unshift({who:S.user.name,what:'رفع النسخة V'+v,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);render()}
+ try{const n=await api.newVersion(d.id,note);Object.assign(d,n);render()}catch(e){alert(e.message)}}
 function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>مشاركة المستند</h3><label>كود الموظف</label><input id="sc" dir="ltr" placeholder="E001"><p style="color:var(--mu);font-size:12px">الموظف هيشوف المستند ده بس.</p><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">مشاركة</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
- m.querySelector('#ok').onclick=async()=>{const c=m.querySelector('#sc').value.trim().toUpperCase();if(!c)return;const n=await api.patch(d.id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);m.remove();render()}}
+ m.querySelector('#ok').onclick=async()=>{const c=m.querySelector('#sc').value.trim().toUpperCase();if(!c)return;try{const n=await api.share(d.id,c);Object.assign(d,n);m.remove();render()}catch(e){alert(e.message)}}}
 function auditView(){const all=S.docs.flatMap(d=>d.log.map(l=>({...l,c:codeOf(d)}))).slice(0,60);
  modal(`<h3>سجل الحركات</h3>${all.map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)} <span class="code">${l.c}</span><div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}`)}
 const saved=sessionStorage.getItem('dcc_s');
