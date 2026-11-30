@@ -24,7 +24,7 @@ const demoUsers=[
  {code:'M001',secret:'1111',name:'أ/ ميرنا',role:'manager',sec:null},
  {code:'A001',secret:'2222',name:'م. حسن صقر',role:'admin',sec:1},
  {code:'A002',secret:'3333',name:'أ/ محمود سامي',role:'admin',sec:2},
- {code:'E001',secret:'4444',name:'م. كريم فؤاد',role:'employee',sec:null}];
+ {code:'A003',secret:'5555',name:'أدمن المحاضر (تجربة)',role:'admin',sec:3},{code:'A004',secret:'6666',name:'أدمن التقارير (تجربة)',role:'admin',sec:4},{code:'A005',secret:'7777',name:'أدمن الأفراد (تجربة)',role:'admin',sec:5},{code:'A006',secret:'8888',name:'أدمن الطلبات (تجربة)',role:'admin',sec:6},{code:'A007',secret:'9999',name:'أدمن الخطابات (تجربة)',role:'admin',sec:7},{code:'A008',secret:'1212',name:'أدمن الإدارة (تجربة)',role:'admin',sec:8},{code:'A009',secret:'3434',name:'أدمن الأصول (تجربة)',role:'admin',sec:9}];
 function seed(){
  const docs=[];let id=1;
  const add=(sec,typ,title,owner,date,status,exp,size)=>docs.push({id:id++,sec,typ,ser:0,title,owner,date,status,exp,size,shared:[],vers:[{n:1,by:owner,date,note:'الرفع الأصلي'}],log:[{who:owner,what:'رفع المستند',at:date}]});
@@ -219,7 +219,7 @@ function newVersion(){const d=S.docs.find(x=>x.id==S.sel);
    if(file){try{n=await api.attach(d.id,file);Object.assign(d,n)}catch(e){alert('النسخة اتعملت لكن الملف ما اترفعش: '+e.message)}}
    m.remove();render()}catch(e){b.disabled=false;b.textContent='رفع';alert(e.message)}}}
 function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
- const m=modal(`<h3>مشاركة المستند</h3><label>كود الموظف</label><input id="sc" dir="ltr" placeholder="E001"><p style="color:var(--mu);font-size:12px">الموظف هيشوف المستند ده بس.</p><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">مشاركة</button><button class="btn" id="no">إلغاء</button></div>`);
+ const m=modal(`<h3>مشاركة المستند</h3><label>كود الحساب</label><input id="sc" dir="ltr" placeholder="A002"><p style="color:var(--mu);font-size:12px">الموظف هيشوف المستند ده بس.</p><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">مشاركة</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{const c=m.querySelector('#sc').value.trim().toUpperCase();if(!c)return;try{const n=await api.share(d.id,c);Object.assign(d,n);m.remove();render()}catch(e){alert(e.message)}}}
 function reqView(){const u=S.user,mgr=u.role=='manager';
