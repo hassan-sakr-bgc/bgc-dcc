@@ -68,7 +68,7 @@ const demo={
  async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
- async ocrSave(){return{}},async search(){return[]},
+ async ocrPages(){return{}},async search(){return[]},
  async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
@@ -86,7 +86,7 @@ const sb=CFG.supabaseUrl?{
  async reqList(){return this.rpc('req_list',{p_token:this.tok()})},
  async reqCreate(sec,typ,note){return this.rpc('req_create',{p_token:this.tok(),p_sec:sec,p_typ:typ,p_note:note})},
  async reqDone(id){return this.rpc('req_done',{p_token:this.tok(),p_id:id})},
- async ocrSave(id,t){return this.rpc('ocr_save',{p_token:this.tok(),p_id:id,p_text:t})},
+ async ocrPages(id,n,pages,total){return this.rpc('ocr_pages',{p_token:this.tok(),p_id:id,p_n:n,p_pages:pages,p_total:total})},
  async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q})},
  async timo(q,docId,history){return(await this.fn2('dcc-timo',{q,doc_id:docId||null,history})).answer},
  async fn2(name,a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/'+name,{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بتيمو';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
@@ -95,7 +95,7 @@ const sb=CFG.supabaseUrl?{
   if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
  async attach(id,file){const u=await this.fn({action:'upload',id,filename:file.name});
   const r=await fetch(u.url,{method:'PUT',headers:{'Content-Type':file.type||'application/octet-stream'},body:file});if(!r.ok)throw new Error('فشل رفع الملف ('+r.status+')');
-  const c=await this.fn({action:'commit',id,path:u.path,name:file.name,mime:file.type||'application/octet-stream',size:+(file.size/1048576).toFixed(1)||0.1});ocrRun(id,file);return c.doc},
+  const c=await this.fn({action:'commit',id,path:u.path,name:file.name,mime:file.type||'application/octet-stream',size:+(file.size/1048576).toFixed(1)||0.1});ocrRun(id,file,(c.doc&&c.doc.vers&&c.doc.vers[0]&&c.doc.vers[0].n)||1);return c.doc},
  async fileUrl(id,n,mode){return this.fn({action:mode||'download',id,n})},
  async editMeta(id,t,e){return this.rpc('edit_meta',{p_token:this.tok(),p_id:id,p_title:t,p_exp:e||null})},
  async revoke(sid){return this.rpc('revoke_share',{p_token:this.tok(),p_share:sid})},
@@ -162,9 +162,9 @@ function render(){
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
   <div class="hint">الكود <b>${PROJ}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
   <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
-  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b></td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
+  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b>${hitsH(d)}</td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
   </tbody></table>
-  <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div><span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
+  <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div>${hitsH(d)}<span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
  </div>
  ${sel?previewHtml(sel):''}</div>${sel||S.side?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
  bind();}
@@ -183,10 +183,10 @@ function previewHtml(d){
  ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)}${v.at?' · '+new Date(v.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):''} · السبب: ${esc(v.note)}</div>${v.sha?`<div class="code" dir="ltr" style="font-size:10px;color:var(--mu)">SHA-256: ${v.sha.slice(0,16)}…</div>`:''}</div>${v.fname?`<a data-dl="${v.n}">${L>=2?'تحميل':'عرض'}</a>${v.sha?` <a data-vf="${v.n}">تحقق</a>`:''}`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
  <div class="sec">آخر الحركات</div>
  ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
- </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">${L>=2?'تحميل':'عرض'}</button>${L>=4?'<button class="btn" id="sh">مشاركة</button><button class="btn" id="nv">رفع نسخة جديدة</button>':''}<button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
+ </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">${L>=2?'تحميل':'عرض'}</button>${L>=4?'<button class="btn" id="ix">'+(OCRN[d.id+':'+d.vers[0].n]?'كمّل الفهرسة':'فهرسة النص')+'</button><button class="btn" id="sh">مشاركة</button><button class="btn" id="nv">رفع نسخة جديدة</button>':''}<button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
 function bind(){
  const $=s=>root.querySelectorAll(s);
- q.onkeydown=async e=>{if(e.key=='Enter'){S.q=q.value.trim();S.qids=[];if(S.q.length>1){try{S.qids=await api.search(S.q)||[]}catch(err){}}render()}};
+ q.onkeydown=async e=>{if(e.key=='Enter'){S.q=q.value.trim();S.qids=[];S.qh={};if(S.q.length>1){try{const r=await api.search(S.q)||[];S.qids=r.map(x=>x.id);r.forEach(x=>S.qh[x.id]=x.hits||[])}catch(err){}}render()}};
  lo.onclick=()=>{localStorage.clear();S.user=null;loginView()};av.onclick=e=>{e.stopPropagation();const old=document.getElementById('umenu');if(old){old.remove();return}const u=S.user;const m=document.createElement('div');m.id='umenu';m.className='umenu';m.innerHTML=`<div class="nm">${esc(u.name)}</div><div class="rl">${ROLES[u.role]}${u.role=='admin'?' — '+esc((SECS.find(x=>x[0]==u.sec)||[0,''])[1]):''} · ${esc(u.code)}</div><button class="btn p" id="lgo" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> تسجيل خروج</button>`;document.body.appendChild(m);m.querySelector('#lgo').onclick=()=>{localStorage.clear();S.user=null;m.remove();loginView()};setTimeout(()=>document.addEventListener('click',function f(ev){if(!m.contains(ev.target)){m.remove()}document.removeEventListener('click',f)}),0)};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
@@ -202,7 +202,7 @@ function bind(){
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
   const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n,lv(d)>=2?'download':'view');if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
- const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
+ const ix=document.getElementById('ix');if(ix)ix.onclick=()=>ocrIndex(S.sel);const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;const em=document.getElementById('em');if(em)em.onclick=editMetaModal;
 }
 function modal(h){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.appendChild(m);return m}
@@ -276,18 +276,24 @@ function reportsView(){let key='exp30';
    const ws=XLSX.utils.aoa_to_sheet([r.cols,...r.rows]);ws['!cols']=r.cols.map(()=>({wch:24}));const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'تقرير');XLSX.writeFile(wb,'BGC-DCC-'+key+'-'+NOW.toISOString().slice(0,10)+'.xlsx')}catch(err){alert(err.message)}b.disabled=false}};
  draw()}
 function toast(t,keep){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;bottom:34px;inset-inline-start:12px;background:#333;color:#fff;padding:8px 12px;border-radius:6px;font-size:12px;z-index:70;max-width:80vw';document.body.appendChild(e)}e.textContent=t;e.style.display='block';clearTimeout(e._t);if(!keep)e._t=setTimeout(()=>e.style.display='none',4000)}
-let ocrQ=Promise.resolve();
-function ocrRun(id,file){ocrQ=ocrQ.then(()=>ocrOne(id,file)).catch(()=>{})}
-async function ocrOne(id,file){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name),isImg=/^image\//.test(file.type);if(!isPdf&&!isImg)return;
- try{toast('جاري قراءة النص من الملف (OCR)... ممكن ياخد دقيقة',true);let text='';
-  if(isPdf){if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
-   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const N=Math.min(pdf.numPages,10);
-   for(let i=1;i<=N;i++){const pg=await pdf.getPage(i);const tc=await pg.getTextContent();text+=tc.items.map(x=>x.str).join(' ')+'\n'}
-   if(text.replace(/\s/g,'').length<40){text='';if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-    for(let i=1;i<=N;i++){const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const r=await Tesseract.recognize(c,'ara+eng');text+=r.data.text+'\n'}}}
-  else{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');const r=await Tesseract.recognize(file,'ara+eng');text=r.data.text}
-  text=text.trim();if(text.length<3){toast('مفيش نص واضح في الملف');return}
-  await api.ocrSave(id,text);toast('تم استخراج النص — البحث بقى يلاقي الكلمات اللي جوه المستند')}
+let ocrQ=Promise.resolve();const OCRN={};const OCR_CAP=40;
+function hitsH(d){const h=(S.q&&S.qh&&S.qh[d.id])||[];if(!h.length)return '';return '<div style="font-size:12px;color:var(--mu);margin-top:4px">'+h.slice(0,3).map(x=>'<div><span class="code">ص '+x.page+(x.n>1?' · V'+x.n:'')+'</span> '+esc(x.snip||'')+'</div>').join('')+'</div>'}
+function ocrRun(id,file,n){ocrQ=ocrQ.then(()=>ocrOne(id,file,n,1)).catch(()=>{})}
+async function ocrIndex(id){const d=S.docs.find(x=>x.id==id);if(!d)return;const n=d.vers[0].n;try{toast('بحمّل الملف للفهرسة...',true);const u=await api.fileUrl(id,n,'view');const r=await fetch(u.url);if(!r.ok)throw new Error('تعذر تحميل الملف');const b=await r.blob();const f=new File([b],d.title+(/pdf/i.test(b.type)?'.pdf':''),{type:b.type});ocrQ=ocrQ.then(()=>ocrOne(id,f,n,OCRN[id+':'+n]||1)).catch(()=>{})}catch(e){toast('تعذر الفهرسة: '+(e.message||''))}}
+async function ocrOne(id,file,n,start){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name),isImg=/^image\//.test(file.type);if(!isPdf&&!isImg)return;const key=id+':'+n;
+ try{let ocrN=0;
+  const ld=async()=>{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js')};
+  if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1);delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');return}
+  if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const T=Math.min(pdf.numPages,300);let buf=[],done=start-1;
+  const flush=async()=>{if(buf.length){await api.ocrPages(id,n,buf,T);buf=[]}};
+  for(let i=start;i<=T;i++){
+   toast('بفهرس صفحة '+i+' من '+T+'...',true);
+   const pg=await pdf.getPage(i);const tc=await pg.getTextContent();let t=tc.items.map(x=>x.str).join(' ').trim();
+   if(t.replace(/\s/g,'').length<20){if(ocrN>=OCR_CAP){await flush();OCRN[key]=i;toast('اتفهرس '+done+' من '+T+' صفحة — دوس "كمّل الفهرسة" لباقي الصفحات الممسوحة');render();return}
+    await ld();const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const r=await Tesseract.recognize(c,'ara+eng');t=r.data.text.trim();ocrN++}
+   if(t.length>=2)buf.push({page:i,text:t.slice(0,20000)});done=i;if(buf.length>=20)await flush()}
+  await flush();delete OCRN[key];toast('اتفهرس '+done+' من '+T+' صفحة'+(pdf.numPages>T?' (أول 300 صفحة بس)':'')+' — البحث بقى يلاقيها');render()}
  catch(e){toast('تعذر استخراج النص: '+(e.message||''))}}
 if(!window.__wig&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){window.__wig=setInterval(()=>{const b=document.getElementById('timo'),p=document.getElementById('timop');if(!b||document.hidden||(p&&p.style.display=='flex'))return;b.classList.remove('wig');void b.offsetWidth;b.classList.add('wig');setTimeout(()=>b.classList.remove('wig'),1100)},60000)}
 let timoHist=[],timoDoc=null,timoSpeak=false;
