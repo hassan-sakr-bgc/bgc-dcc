@@ -142,7 +142,7 @@ function render(){
   <h6>المجلدات — مشروع ${PROJ} · ${ROLES[u.role]}</h6>
   ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
   <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${u.role!='employee'?`<div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
-  ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
+  ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="reports"><i class="fa-solid fa-file-lines"></i>التقارير</div><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
   <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
  </div>
  <div class="main">
@@ -180,7 +180,7 @@ function bind(){
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});
- $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;render()});
+ $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;render()});
  $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;render()});
  $('[data-d]').forEach(e=>e.onclick=()=>{S.sel=+e.dataset.d;api.log&&api.log(S.sel,S.user,'فتح المستند للاطلاع');render()});
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
@@ -236,6 +236,26 @@ function reqNew(){const m=modal(`<h3>طلب مستند ناقص</h3><label>ال�
  const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#rs').value);m.querySelector('#rt').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('')};
  m.querySelector('#rs').onchange=f;f();m.querySelector('#no').onclick=()=>{m.remove();reqView()};
  m.querySelector('#ok').onclick=async()=>{const b=m.querySelector('#ok');b.disabled=true;try{await api.reqCreate(+m.querySelector('#rs').value,+m.querySelector('#rt').value,m.querySelector('#rnote').value);S.reqs=await api.reqList();m.remove();render();reqView()}catch(e){b.disabled=false;alert(e.message)}}}
+const REPS={
+ exp30:['مستندات تنتهي خلال 30 يوم',()=>docRows(S.docs.filter(mkExp))],
+ exp60:['مستندات تنتهي خلال 60 يوم',()=>docRows(S.docs.filter(d=>d.exp&&days(d.exp)>=0&&days(d.exp)<=60))],
+ expired:['مستندات منتهية',()=>docRows(S.docs.filter(d=>d.exp&&days(d.exp)<0))],
+ pend:['مستندات بانتظار الاعتماد',()=>docRows(S.docs.filter(d=>d.status=='review'))],
+ miss:['طلبات المستندات الناقصة',()=>({cols:['القسم','النوع','ملاحظة','طلبها','التاريخ','الحالة'],rows:(S.reqs||[]).map(r=>{const x=SECS.find(y=>y[0]==r.sec);return[x?x[1]:r.sec,x&&x[3][r.typ-1]||r.typ,r.note||'',r.by,r.at,r.status=='open'?'مفتوح':'اتقفل']})})],
+ cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','قيد الاعتماد','مسودة','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=S.docs.filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(d=>d.status=='review').length,L.filter(d=>d.status=='draft').length,L.filter(mkExp).length]})})]};
+function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','المالك','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],d.owner,d.exp||'',d.size])}}
+function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة Excel (محتاج إنترنت)'));document.head.appendChild(e)})}
+function reportsView(){let key='exp30';
+ const m=modal('');const draw=()=>{const r=REPS[key][1]();
+  m.querySelector('.box').innerHTML=`<h3>التقارير</h3><div class="rp-bar"><select id="rk">${Object.entries(REPS).map(([k,v])=>`<option value="${k}" ${k==key?'selected':''}>${v[0]}</option>`).join('')}</select></div>
+  <div id="rp"><h4 style="margin:8px 0">${REPS[key][0]} — مشروع ${PROJ}</h4><div style="color:var(--mu);font-size:12px;margin-bottom:6px">${fmt(NOW)} · ${r.rows.length} صف</div>
+  <div style="overflow:auto;max-height:50vh"><table class="rp-t"><thead><tr>${r.cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${r.rows.length?r.rows.map(x=>`<tr>${x.map(c=>`<td>${esc(String(c??''))}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${r.cols.length}" style="text-align:center;color:var(--mu)">مفيش بيانات</td></tr>`}</tbody></table></div></div>
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="rxl"><i class="fa-solid fa-file-excel"></i> تصدير Excel</button><button class="btn" id="rpd"><i class="fa-solid fa-file-pdf"></i> PDF / طباعة</button><button class="btn" id="rc">إغلاق</button></div>`;
+  m.querySelector('#rk').onchange=e=>{key=e.target.value;draw()};m.querySelector('#rc').onclick=()=>m.remove();
+  m.querySelector('#rpd').onclick=()=>{document.body.classList.add('printing');m.classList.add('print-me');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');m.classList.remove('print-me')},500)},100)};
+  m.querySelector('#rxl').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+   const ws=XLSX.utils.aoa_to_sheet([r.cols,...r.rows]);ws['!cols']=r.cols.map(()=>({wch:24}));const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'تقرير');XLSX.writeFile(wb,'BGC-DCC-'+key+'-'+NOW.toISOString().slice(0,10)+'.xlsx')}catch(err){alert(err.message)}b.disabled=false}};
+ draw()}
 function auditView(){const all=S.docs.flatMap(d=>d.log.map(l=>({...l,c:codeOf(d)}))).slice(0,60);
  modal(`<h3>سجل الحركات</h3>${all.map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)} <span class="code">${l.c}</span><div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}`)}
 const saved=localStorage.getItem('dcc_s');

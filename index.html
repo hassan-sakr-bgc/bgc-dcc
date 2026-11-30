@@ -99,6 +99,8 @@ tr.r{cursor:pointer}tr.r:hover{background:#f7f8fa}tr.r.sel{background:#fdecef}
  .tabs{padding:0 4px}.tab{padding:10px 10px}
 }
 .fab{display:none;position:fixed;bottom:calc(34px + env(safe-area-inset-bottom));inset-inline-end:16px;z-index:45;background:var(--red);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-weight:700;font-size:15px;box-shadow:0 4px 12px #0005;align-items:center;gap:8px}
+.rp-t{width:100%;border-collapse:collapse;font-size:12px}.rp-t th,.rp-t td{border:1px solid var(--bd);padding:5px 7px;text-align:right}.rp-t th{background:#f3f3f3}.modal .box:has(.rp-t){max-width:760px;width:94vw}
+@media print{body.printing>*:not(.print-me){display:none!important}body.printing .print-me{position:static;background:#fff;display:block}body.printing .print-me .box{box-shadow:none;max-width:none;width:auto;padding:0}body.printing .print-me .box>*:not(#rp):not(h3){display:none!important}body.printing .print-me #rp div{max-height:none!important;overflow:visible!important}body.printing .print-me h3{display:block}}
 </style></head><body>
 <div id="root"></div>
 <div class="stg" id="stg" style="display:none">نسخة تجربة — بيانات تجريبية</div>
