@@ -66,6 +66,8 @@ const demo={
  async setStatus(id,k){return this.patch(id,x=>{x.status=k;x.log.unshift({who:S.user.name,what:'غيّر الحالة إلى '+ST[k],at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async newVersion(id,note){return this.patch(id,x=>{const v=x.vers[0].n+1;x.vers.unshift({n:v,by:S.user.name,date:'2026-11-30',note:note||'نسخة جديدة'});x.status='draft';x.log.unshift({who:S.user.name,what:'رفع النسخة V'+v,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
+ async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
+ async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
 const sb=CFG.supabaseUrl?{
@@ -79,6 +81,13 @@ const sb=CFG.supabaseUrl?{
  async setStatus(id,k){return this.rpc('set_status',{p_token:this.tok(),p_id:id,p_status:k})},
  async newVersion(id,n){return this.rpc('new_version',{p_token:this.tok(),p_id:id,p_note:n})},
  async share(id,c){return this.rpc('share',{p_token:this.tok(),p_id:id,p_code:c})},
+ async fn(a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/dcc-files',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});
+  const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}
+  if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
+ async attach(id,file){const u=await this.fn({action:'upload',id,filename:file.name});
+  const r=await fetch(u.url,{method:'PUT',headers:{'Content-Type':file.type||'application/octet-stream'},body:file});if(!r.ok)throw new Error('فشل رفع الملف ('+r.status+')');
+  const c=await this.fn({action:'commit',id,path:u.path,name:file.name,mime:file.type||'application/octet-stream',size:+(file.size/1048576).toFixed(1)||0.1});return c.doc},
+ async fileUrl(id,n){return this.fn({action:'download',id,n})},
  async log(id){try{await this.rpc('log_view',{p_token:this.tok(),p_id:id})}catch(e){}}
 }:null;
 const api=sb||demo;
@@ -156,10 +165,10 @@ function previewHtml(d){
  ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
  ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
  <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
- ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)} · ${esc(v.note)}</div></div><a data-dl="1">تحميل</a></div>`).join('')}
+ ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)} · ${esc(v.note)}</div></div>${v.fname?`<a data-dl="${v.n}">تحميل</a>`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
  <div class="sec">آخر الحركات</div>
  ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
- </div><div class="foot"><button class="btn p" data-dl="1">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button></div></div>`}
+ </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button></div></div>`}
 function bind(){
  const $=s=>root.querySelectorAll(s);
  q.onkeydown=e=>{if(e.key=='Enter'){S.q=q.value.trim();render()}};
@@ -173,7 +182,9 @@ function bind(){
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
   try{const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
- $('[data-dl]').forEach(b=>b.onclick=e=>{e.stopPropagation();alert('التحميل متاح بعد ربط التخزين (المرحلة القادمة).')});
+ $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
+  if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
+  const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n);if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
  const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;
@@ -186,12 +197,18 @@ function uploadModal(){
  const g=()=>{const s=+m.querySelector('#us').value,t=+m.querySelector('#ut').value;const ser=Math.max(0,...S.docs.filter(x=>x.sec==s&&x.typ==t).map(x=>x.ser))+1;m.querySelector('#uc').textContent=codeOf({sec:s,typ:t,ser})};
  m.querySelector('#us').onchange=f;m.querySelector('#ut').onchange=g;f();
  m.querySelector('#no').onclick=()=>m.remove();
- m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}
+ m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}m.querySelector('#ok').disabled=true;m.querySelector('#ok').textContent='جاري الرفع...';
   const file=m.querySelector('#uf').files[0]||m.querySelector('#uc2').files[0];
   try{const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
-  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render()}catch(e){alert(e.message)}}}
-async function newVersion(){const d=S.docs.find(x=>x.id==S.sel);const note=prompt('ملاحظة عن النسخة الجديدة (مثال: تعديل بند الكميات)');if(note===null)return;
- try{const n=await api.newVersion(d.id,note);Object.assign(d,n);render()}catch(e){alert(e.message)}}
+  let warn='';if(file){try{await api.attach(n.id,file)}catch(e){warn='تم إنشاء المستند لكن الملف ما اترفعش: '+e.message}}
+  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render();if(warn)alert(warn)}catch(e){m.querySelector('#ok').disabled=false;m.querySelector('#ok').textContent='حفظ';alert(e.message)}}}
+function newVersion(){const d=S.docs.find(x=>x.id==S.sel);
+ const m=modal(`<h3>رفع نسخة جديدة</h3><label>ملاحظة عن النسخة (مثال: تعديل بند الكميات)</label><input id="vn"><label>الملف (PDF أو صورة)</label><input type="file" id="vf" accept=".pdf,image/*"><label>أو التقط صورة بالكاميرا</label><input type="file" id="vc" accept="image/*" capture="environment"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">رفع</button><button class="btn" id="no">إلغاء</button></div>`);
+ m.querySelector('#no').onclick=()=>m.remove();
+ m.querySelector('#ok').onclick=async()=>{const b=m.querySelector('#ok');b.disabled=true;b.textContent='جاري الرفع...';const file=m.querySelector('#vf').files[0]||m.querySelector('#vc').files[0];
+  try{let n=await api.newVersion(d.id,m.querySelector('#vn').value||'نسخة جديدة');Object.assign(d,n);
+   if(file){try{n=await api.attach(d.id,file);Object.assign(d,n)}catch(e){alert('النسخة اتعملت لكن الملف ما اترفعش: '+e.message)}}
+   m.remove();render()}catch(e){b.disabled=false;b.textContent='رفع';alert(e.message)}}}
 function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>مشاركة المستند</h3><label>كود الموظف</label><input id="sc" dir="ltr" placeholder="E001"><p style="color:var(--mu);font-size:12px">الموظف هيشوف المستند ده بس.</p><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">مشاركة</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
