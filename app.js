@@ -69,7 +69,7 @@ const demo={
  async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
  async ocrSave(){return{}},async search(){return[]},
- async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
+ async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
 const sb=CFG.supabaseUrl?{
@@ -88,6 +88,8 @@ const sb=CFG.supabaseUrl?{
  async reqDone(id){return this.rpc('req_done',{p_token:this.tok(),p_id:id})},
  async ocrSave(id,t){return this.rpc('ocr_save',{p_token:this.tok(),p_id:id,p_text:t})},
  async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q})},
+ async timo(q,docId,history){return(await this.fn2('dcc-timo',{q,doc_id:docId||null,history})).answer},
+ async fn2(name,a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/'+name,{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بتيمو';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
  async fn(a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/dcc-files',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});
   const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}
   if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
@@ -136,7 +138,7 @@ function render(){
  root.innerHTML=`
  <div class="top"><button class="ic menu-btn" id="mb"><i class="fa-solid fa-bars"></i></button><span class="brand">BGC-DCC</span><span class="crumb">الأرشيف / ${esc(sec[1])} — مشروع ${PROJ}</span><span class="sp"></span>
  <div class="search"><i class="fa-solid fa-magnifying-glass"></i>&nbsp;<input id="q" placeholder="دوّر بالكود… أو بأي كلمة من جوه المستند (OCR)" value="${esc(S.q)}"></div>
- <button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
+ <button class="ic" id="timo" title="تيمو"><i class="fa-solid fa-robot"></i></button><button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
  <div class="av" id="av" title="خروج">${esc(u.name.replace(/^(أ\/|م\.)\s*/,'')[0])}</div></div>
  <div class="drawer-bg ${S.side?'open':''}" id="dbg"></div>
  <div class="app">
@@ -175,13 +177,13 @@ function previewHtml(d){
  ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)} · ${esc(v.note)}</div></div>${v.fname?`<a data-dl="${v.n}">تحميل</a>`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
  <div class="sec">آخر الحركات</div>
  ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
- </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button></div></div>`}
+ </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">تحميل</button><button class="btn" id="sh" ${ce?'':'disabled'}>مشاركة</button><button class="btn" id="nv" ${ce?'':'disabled'}>رفع نسخة جديدة</button><button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
 function bind(){
  const $=s=>root.querySelectorAll(s);
  q.onkeydown=async e=>{if(e.key=='Enter'){S.q=q.value.trim();S.qids=[];if(S.q.length>1){try{S.qids=await api.search(S.q)||[]}catch(err){}}render()}};
  av.onclick=lo.onclick=()=>{localStorage.clear();S.user=null;loginView()};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
- bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
+ document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});
  $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;render()});
  $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;render()});
@@ -193,7 +195,7 @@ function bind(){
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
   const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n);if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
- const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
+ const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;
 }
 function modal(h){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.appendChild(m);return m}
@@ -273,6 +275,25 @@ async function ocrOne(id,file){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.te
   text=text.trim();if(text.length<3){toast('مفيش نص واضح في الملف');return}
   await api.ocrSave(id,text);toast('تم استخراج النص — البحث بقى يلاقي الكلمات اللي جوه المستند')}
  catch(e){toast('تعذر استخراج النص: '+(e.message||''))}}
+let timoHist=[],timoDoc=null,timoSpeak=false;
+function timoOpen(docId){if(docId)timoDoc=docId;let p=document.getElementById('timop');if(!p){p=document.createElement('div');p.id='timop';p.className='timo';document.body.appendChild(p)}p.style.display='flex';timoDraw()}
+function timoFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}
+function timoDraw(){const p=document.getElementById('timop');if(!p)return;const d=timoDoc?S.docs.find(x=>x.id==timoDoc):null;
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ p.innerHTML=`<div class="th"><b><i class="fa-solid fa-robot"></i> تيمو</b><span style="flex:1"></span><button class="ic" id="tsp" title="قراءة الردود بصوت" style="${timoSpeak?'':'opacity:.5'}"><i class="fa-solid fa-volume-high"></i></button><button class="ic" id="tx"><i class="fa-solid fa-xmark"></i></button></div>
+ <div class="tb" id="tb">${timoHist.length?'':'<div class="tn">أنا تيمو، مساعد الأرشيف. اسألني عن مستنداتك، اللي قرب ينتهي، أو الطلبات الناقصة.<br><small>بشوف بس المستندات اللي ليك صلاحية عليها، ومبنفذش أي حاجة لوحدي. نص المستند بيتبعت بس لما تسألني عن مستند محدد.</small></div>'}${timoHist.map(m=>`<div class="tm ${m.r}">${timoFmt(m.t)}</div>`).join('')}</div>
+ ${d?`<div class="tc">عن المستند: <b>${codeOf(d)}</b> <a id="tnd">✕</a></div>`:''}
+ <div class="ti"><input id="tin" placeholder="اكتب سؤالك..." enterkeyhint="send">${SR?'<button class="ic" id="tmic" title="اتكلم"><i class="fa-solid fa-microphone"></i></button>':''}<button class="btn p" id="tsd"><i class="fa-solid fa-paper-plane"></i></button></div>`;
+ const tb=p.querySelector('#tb');tb.scrollTop=tb.scrollHeight;
+ p.querySelector('#tx').onclick=()=>{p.style.display='none';speechSynthesis&&speechSynthesis.cancel&&speechSynthesis.cancel()};
+ p.querySelector('#tsp').onclick=()=>{timoSpeak=!timoSpeak;if(!timoSpeak&&window.speechSynthesis)speechSynthesis.cancel();timoDraw()};
+ const nd=p.querySelector('#tnd');if(nd)nd.onclick=()=>{timoDoc=null;timoDraw()};
+ const inp=p.querySelector('#tin');
+ const send=async()=>{const q=inp.value.trim();if(!q)return;const hist=timoHist.slice(-6);timoHist.push({r:'u',t:q});timoHist.push({r:'b',t:'...'});timoDraw();
+  try{const a=await api.timo(q,timoDoc,hist);timoHist[timoHist.length-1].t=a;if(timoSpeak&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(a.replace(/[*#]/g,''));u.lang='ar-EG';speechSynthesis.speak(u)}}
+  catch(e){timoHist[timoHist.length-1].t=e.message}timoDraw()};
+ p.querySelector('#tsd').onclick=send;inp.onkeydown=e=>{if(e.key=='Enter')send()};
+ const mic=p.querySelector('#tmic');if(mic)mic.onclick=()=>{try{const r=new SR();r.lang='ar-EG';r.interimResults=false;r.onresult=e=>{inp.value=e.results[0][0].transcript;timoSpeak=true};r.onerror=()=>{toast('الميكروفون مش متاح أو الإذن مرفوض')};r.onend=()=>{mic.style.color=''};mic.style.color='#c8102e';r.start()}catch(e){toast('الميكروفون مش متاح على المتصفح ده')}}}
 function importView(){const u=S.user;
  const m=modal(`<h3>استيراد مستندات</h3>
  <div class="sec">1) من ملف Excel (السجل القديم)</div>

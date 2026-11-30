@@ -101,6 +101,11 @@ tr.r{cursor:pointer}tr.r:hover{background:#f7f8fa}tr.r.sel{background:#fdecef}
 .fab{display:none;position:fixed;bottom:calc(34px + env(safe-area-inset-bottom));inset-inline-end:16px;z-index:45;background:var(--red);color:#fff;border:0;border-radius:28px;padding:14px 20px;font-weight:700;font-size:15px;box-shadow:0 4px 12px #0005;align-items:center;gap:8px}
 .rp-t{width:100%;border-collapse:collapse;font-size:12px}.rp-t th,.rp-t td{border:1px solid var(--bd);padding:5px 7px;text-align:right}.rp-t th{background:#f3f3f3}.modal .box:has(.rp-t){max-width:760px;width:94vw}
 @media print{body.printing>*:not(.print-me){display:none!important}body.printing .print-me{position:static;background:#fff;display:block}body.printing .print-me .box{box-shadow:none;max-width:none;width:auto;padding:0}body.printing .print-me .box>*:not(#rp):not(h3){display:none!important}body.printing .print-me #rp div{max-height:none!important;overflow:visible!important}body.printing .print-me h3{display:block}}
+.timo{position:fixed;top:44px;bottom:22px;inset-inline-end:0;width:380px;max-width:100vw;background:#fff;border-inline-start:1px solid var(--bd);box-shadow:0 0 16px rgba(0,0,0,.2);z-index:45;display:none;flex-direction:column}
+.timo .th{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#f7f7f7;border-bottom:1px solid var(--bd)}.timo .th .ic{color:#555;background:none}
+.timo .tb{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}.timo .tm{padding:8px 10px;border-radius:10px;max-width:88%;font-size:14px;line-height:1.6}.timo .tm.u{background:var(--red,#c8102e);color:#fff;align-self:flex-start}.timo .tm.b{background:#f0f0f0;align-self:flex-end}.timo .tn{color:#666;font-size:13px;line-height:1.7}
+.timo .tc{padding:4px 12px;font-size:12px;background:#fff7e0}.timo .tc a{cursor:pointer;margin-inline-start:6px}.timo .ti{display:flex;gap:6px;padding:8px;border-top:1px solid var(--bd)}.timo .ti input{flex:1;font-size:16px}.timo .ti .ic{color:#555;background:none;font-size:16px}
+@media(max-width:800px){.timo{top:0;width:100vw;z-index:80}}
 </style></head><body>
 <div id="root"></div>
 <div class="stg" id="stg" style="display:none">نسخة تجربة — بيانات تجريبية</div>
