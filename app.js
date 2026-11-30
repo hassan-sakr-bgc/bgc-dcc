@@ -181,7 +181,7 @@ function previewHtml(d){
 function bind(){
  const $=s=>root.querySelectorAll(s);
  q.onkeydown=async e=>{if(e.key=='Enter'){S.q=q.value.trim();S.qids=[];if(S.q.length>1){try{S.qids=await api.search(S.q)||[]}catch(err){}}render()}};
- av.onclick=lo.onclick=()=>{localStorage.clear();S.user=null;loginView()};
+ lo.onclick=()=>{localStorage.clear();S.user=null;loginView()};av.onclick=e=>{e.stopPropagation();const old=document.getElementById('umenu');if(old){old.remove();return}const u=S.user;const m=document.createElement('div');m.id='umenu';m.className='umenu';m.innerHTML=`<div class="nm">${esc(u.name)}</div><div class="rl">${ROLES[u.role]}${u.role=='admin'?' — '+esc((SECS.find(x=>x[0]==u.sec)||[0,''])[1]):''} · ${esc(u.code)}</div><button class="btn p" id="lgo" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> تسجيل خروج</button>`;document.body.appendChild(m);m.querySelector('#lgo').onclick=()=>{localStorage.clear();S.user=null;m.remove();loginView()};setTimeout(()=>document.addEventListener('click',function f(ev){if(!m.contains(ev.target)){m.remove()}document.removeEventListener('click',f)}),0)};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});

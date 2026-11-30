@@ -21,9 +21,9 @@ button{font:inherit;cursor:pointer}
 .sp{flex:1}
 .search{background:#fff;border-radius:3px;display:flex;align-items:center;padding:0 10px;width:min(440px,40vw);height:30px;color:var(--mu)}
 .search input{font-size:16px;border:0;outline:0;flex:1;font:inherit;background:none;color:var(--tx)}
-.ic{background:none;border:0;color:#fff;font-size:16px;position:relative;padding:6px}
+.ic{flex:none;min-width:36px;min-height:36px;background:none;border:0;color:#fff;font-size:17px;position:relative;padding:6px;display:inline-flex;align-items:center;justify-content:center}
 .badge{position:absolute;top:0;inset-inline-start:0;background:#f5b400;color:#222;border-radius:9px;font-size:10px;padding:0 5px}
-.av{width:28px;height:28px;border-radius:50%;background:#f5c542;color:#7a1020;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer}
+.av{flex:none;min-width:32px;width:32px;height:32px;border-radius:50%;background:#f5c542;color:#7a1020;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer}
 .app{display:flex;padding-top:44px;height:100vh;height:100dvh}
 .side{width:230px;border-inline-end:1px solid var(--bd);overflow:auto;background:#fff;flex:none}
 .side h6{margin:14px 14px 6px;color:var(--mu);font-size:12px;font-weight:600}
@@ -79,7 +79,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#f7f8fa}tr.r.sel{background:#fdecef}
 .drawer-bg{display:none}
 .stg{padding-bottom:calc(2px + env(safe-area-inset-bottom));background:#ff9800;color:#fff;text-align:center;font-size:11px;padding:2px;position:fixed;bottom:0;inset-inline:0;z-index:60}
 @media(max-width:820px){
- .top{flex-wrap:wrap;height:auto;padding:6px 10px 8px;gap:6px 8px}
+ .top{flex-wrap:wrap;height:auto;padding:6px 10px 8px;gap:6px 10px}.top .sp{flex:1}.badge{top:-2px;inset-inline-start:-2px}
  .search{order:10;flex:0 0 100%;width:100%;height:34px}
  .crumb,.sp{display:none}.brand{flex:1}
  .menu-btn{display:block;order:-1}
@@ -106,6 +106,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#f7f8fa}tr.r.sel{background:#fdecef}
 .timo .tb{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}.timo .tm{padding:8px 10px;border-radius:10px;max-width:88%;font-size:14px;line-height:1.6}.timo .tm.u{background:var(--red,#c8102e);color:#fff;align-self:flex-start}.timo .tm.b{background:#f0f0f0;align-self:flex-end}.timo .tn{color:#666;font-size:13px;line-height:1.7}
 .timo .tc{padding:4px 12px;font-size:12px;background:#fff7e0}.timo .tc a{cursor:pointer;margin-inline-start:6px}.timo .ti{display:flex;gap:6px;padding:8px;border-top:1px solid var(--bd)}.timo .ti input{flex:1;font-size:16px}.timo .ti .ic{color:#555;background:none;font-size:16px}
 @media(max-width:800px){.timo{top:0;width:100vw;z-index:80}}
+.umenu{position:fixed;top:calc(52px + env(safe-area-inset-top));inset-inline-start:10px;background:#fff;color:#222;border-radius:8px;box-shadow:0 4px 18px #0004;z-index:90;min-width:220px;padding:12px;font-size:14px}.umenu .nm{font-weight:700}.umenu .rl{color:var(--mu);font-size:12px;margin:2px 0 10px}
 </style></head><body>
 <div id="root"></div>
 <div class="stg" id="stg" style="display:none">نسخة تجربة — بيانات تجريبية</div>
