@@ -125,7 +125,7 @@ function render(){
   </tbody></table>
   <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div><span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
  </div>
- ${sel?previewHtml(sel):''}</div>`;
+ ${sel?previewHtml(sel):''}</div>${sel?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
  bind();}
 function stBadge(d){if(mkExp(d))return `<span class="st exp">ينتهي ${fmt(d.exp)}</span>`;if(d.exp&&days(d.exp)<0)return '<span class="st exp">منتهي</span>';return `<span class="st ${d.status}">${ST[d.status]}</span>`}
 function previewHtml(d){
@@ -157,7 +157,7 @@ function bind(){
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
   const n=await api.patch(d.id,x=>{x.status=k;x.log.unshift({who:S.user.name,what:'غيّر الحالة إلى '+ST[k],at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})});Object.assign(d,n);render()});
  $('[data-dl]').forEach(b=>b.onclick=e=>{e.stopPropagation();alert('التحميل متاح بعد ربط التخزين (المرحلة القادمة).')});
- up.onclick=uploadModal;
+ up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
  const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;
 }
