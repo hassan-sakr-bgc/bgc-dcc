@@ -71,8 +71,8 @@ const demo={
 const sb=CFG.supabaseUrl?{
  async rpc(f,a){const r=await fetch(CFG.supabaseUrl+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'Content-Type':'application/json','Content-Profile':CFG.schema,'Accept-Profile':CFG.schema},body:JSON.stringify(a)});
   const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}
-  if(!r.ok){const m=(d&&d.message)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){sessionStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
- tok(){return JSON.parse(sessionStorage.getItem('dcc_s')||'{}').token},
+  if(!r.ok){const m=(d&&d.message)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){localStorage.clear();S.user=null;setTimeout(loginView,0)}throw new Error(m)}return d},
+ tok(){return JSON.parse(localStorage.getItem('dcc_s')||'{}').token},
  async login(c,s){return this.rpc('login',{p_code:c,p_secret:s})},
  async list(){return this.rpc('list',{p_token:this.tok()})},
  async add(d){return this.rpc('add',{p_token:this.tok(),p_sec:d.sec,p_typ:d.typ,p_title:d.title,p_exp:d.exp,p_size:d.size})},
@@ -97,7 +97,7 @@ function canUpload(){return S.user.role!='employee'||true}
 
 function loginView(){
  root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الموظف</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
- const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;sessionStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
+ const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
 async function boot(){S.side=false;S.sel=null;S.docs=await api.list();const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
 function render(){
@@ -137,8 +137,8 @@ function render(){
    <span style="color:var(--mu)">${L.length} مستند</span></div>
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
   <div class="hint">الكود <b>${PROJ}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
-  <div class="list"><table><thead><tr><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
-  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b></td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=6 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
+  <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
+  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b></td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
   </tbody></table>
   <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}</span>${stBadge(d)}</div><span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
  </div>
@@ -163,7 +163,7 @@ function previewHtml(d){
 function bind(){
  const $=s=>root.querySelectorAll(s);
  q.onkeydown=e=>{if(e.key=='Enter'){S.q=q.value.trim();render()}};
- av.onclick=lo.onclick=()=>{sessionStorage.clear();S.user=null;loginView()};
+ av.onclick=lo.onclick=()=>{localStorage.clear();S.user=null;loginView()};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  bell.onclick=()=>{S.flt='soon';S.sel=null;render()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});
@@ -181,13 +181,13 @@ function bind(){
 function modal(h){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.appendChild(m);return m}
 function uploadModal(){
  const u=S.user,secs=SECS.filter(s=>u.role=='manager'||u.role!='manager'&&(u.role=='admin'?s[0]==u.sec:true));
- const m=modal(`<h3>رفع مستند</h3><label>القسم</label><select id="us">${secs.map(s=>`<option value="${s[0]}" ${s[0]==S.sec?'selected':''}>${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="ut"></select><label>العنوان</label><input id="ui" placeholder="مثال: عقد مورد — حديد تسليح"><label>تاريخ الانتهاء (اختياري)</label><input id="ue" type="date"><label>الملف</label><input type="file" id="uf" accept=".pdf,image/*"><div class="hint" style="padding:10px 0;border:0">الكود المتوقع: <b class="code" id="uc"></b></div><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
+ const m=modal(`<h3>رفع مستند</h3><label>القسم</label><select id="us">${secs.map(s=>`<option value="${s[0]}" ${s[0]==S.sec?'selected':''}>${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="ut"></select><label>العنوان</label><input id="ui" placeholder="مثال: عقد مورد — حديد تسليح"><label>تاريخ الانتهاء (اختياري)</label><input id="ue" type="date"><label>الملف (PDF أو صورة)</label><input type="file" id="uf" accept=".pdf,image/*"><label>أو التقط صورة بالكاميرا</label><input type="file" id="uc2" accept="image/*" capture="environment"><div class="hint" style="padding:10px 0;border:0">الكود المتوقع: <b class="code" id="uc"></b></div><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
  const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#us').value);m.querySelector('#ut').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('');g()};
  const g=()=>{const s=+m.querySelector('#us').value,t=+m.querySelector('#ut').value;const ser=Math.max(0,...S.docs.filter(x=>x.sec==s&&x.typ==t).map(x=>x.ser))+1;m.querySelector('#uc').textContent=codeOf({sec:s,typ:t,ser})};
  m.querySelector('#us').onchange=f;m.querySelector('#ut').onchange=g;f();
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}
-  const file=m.querySelector('#uf').files[0];
+  const file=m.querySelector('#uf').files[0]||m.querySelector('#uc2').files[0];
   try{const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
   S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render()}catch(e){alert(e.message)}}}
 async function newVersion(){const d=S.docs.find(x=>x.id==S.sel);const note=prompt('ملاحظة عن النسخة الجديدة (مثال: تعديل بند الكميات)');if(note===null)return;
@@ -198,6 +198,6 @@ function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
  m.querySelector('#ok').onclick=async()=>{const c=m.querySelector('#sc').value.trim().toUpperCase();if(!c)return;try{const n=await api.share(d.id,c);Object.assign(d,n);m.remove();render()}catch(e){alert(e.message)}}}
 function auditView(){const all=S.docs.flatMap(d=>d.log.map(l=>({...l,c:codeOf(d)}))).slice(0,60);
  modal(`<h3>سجل الحركات</h3>${all.map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)} <span class="code">${l.c}</span><div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}`)}
-const saved=sessionStorage.getItem('dcc_s');
+const saved=localStorage.getItem('dcc_s');
 if(saved){try{S.user=JSON.parse(saved).user;boot()}catch(e){loginView()}}else loginView();
 })();
