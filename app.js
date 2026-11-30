@@ -275,6 +275,7 @@ async function ocrOne(id,file){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.te
   text=text.trim();if(text.length<3){toast('مفيش نص واضح في الملف');return}
   await api.ocrSave(id,text);toast('تم استخراج النص — البحث بقى يلاقي الكلمات اللي جوه المستند')}
  catch(e){toast('تعذر استخراج النص: '+(e.message||''))}}
+if(!window.__wig&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){window.__wig=setInterval(()=>{const b=document.getElementById('timo'),p=document.getElementById('timop');if(!b||document.hidden||(p&&p.style.display=='flex'))return;b.classList.remove('wig');void b.offsetWidth;b.classList.add('wig');setTimeout(()=>b.classList.remove('wig'),1100)},60000)}
 let timoHist=[],timoDoc=null,timoSpeak=false;
 function timoOpen(docId){if(docId)timoDoc=docId;let p=document.getElementById('timop');if(!p){p=document.createElement('div');p.id='timop';p.className='timo';document.body.appendChild(p)}p.style.display='flex';timoDraw()}
 function timoFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}
