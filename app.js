@@ -68,7 +68,7 @@ const demo={
  async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
- async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async listPage(sec,flt,tlo,thi,off,lim){const a=this.load().filter(d=>flt=='archived'?d.status=='archived':true);return{rows:a.slice(off,off+lim),total:a.length}},async counts(){return{secs:{},all:0,pending:0,archived:0,soon:0,expired:0,nofile:0,openreqs:0}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
+ async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async listPage(sec,flt,tlo,thi,off,lim){const a=this.load().filter(d=>flt=='archived'?d.status=='archived':true);return{rows:a.slice(off,off+lim),total:a.length}},async counts(){return{secs:{},all:0,pending:0,archived:0,soon:0,expired:0,nofile:0,openreqs:0}},async notifs(){return{count:0,items:[]}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
  async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
  async projectsAll(){return{projects:[{id:1,num:PROJ,name:'',status:'active',types:[],docs:0}],types:[]}},async projectCreate(){throw new Error('المشاريع بتشتغل على النسخة المتصلة بالخادم فقط')},async projectUpdate(){throw new Error('المشاريع بتشتغل على النسخة المتصلة بالخادم فقط')},async ptypeAdd(){throw new Error('بتشتغل على النسخة المتصلة بالخادم فقط')},async uploadAbort(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
@@ -92,6 +92,7 @@ const sb=CFG.supabaseUrl?{
  async ocrState(id){return this.rpc('ocr_state',{p_token:this.tok(),p_id:id})},
  async listPage(sec,flt,tlo,thi,off,lim){return this.rpc('list_page',{p_token:this.tok(),p_sec:sec==null?null:sec,p_flt:flt||null,p_tlo:tlo==null?null:tlo,p_thi:thi==null?null:thi,p_offset:off||0,p_limit:lim||50,p_proj:pArg()})},
  async counts(){return this.rpc('counts',{p_token:this.tok(),p_proj:pArg()})},
+ async notifs(){return this.rpc('notif_list',{p_token:this.tok(),p_proj:pArg()})},
  async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q,p_proj:pArg()})},
  async projectsAll(){return this.rpc('projects_all',{p_token:this.tok()})},
  async projectCreate(o){return this.rpc('project_create',{p_token:this.tok(),p_num:o.num,p_name:o.name,p_types:o.types,p_client:o.client,p_kind:o.kind,p_loc:o.loc,p_start:o.start||null,p_due:o.due||null,p_value:o.value===''||o.value==null?null:+o.value,p_descr:o.descr})},
@@ -159,7 +160,7 @@ function loginView(){
  root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الحساب</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div><div style="margin-top:14px;font-size:12px;color:#6c757d;direction:ltr;text-align:center">Designed &amp; Developed by <b style="color:#a30d25">Merna Tarek</b></div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
-async function boot(){S.side=false;S.sel=null;S.page=0;await loadProjects();await loadPage();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
+async function boot(){S.side=false;S.sel=null;S.page=0;await loadProjects();await loadPage();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}try{S.ntf=S.user.role=='employee'?{count:0,items:[]}:await api.notifs()}catch(e){S.ntf=null}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500);if(!window.__ntfT){window.__ntfT=setInterval(refreshAlerts,60000)}}
 function render(){
  const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||(S.cnt?((S.cnt.secs||{})[s[0]]||0)>0:V.some(d=>d.sec==s[0])));
  if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
@@ -172,7 +173,7 @@ function render(){
  const inTab=d=>S.tab=='all'||(S.tab=='sup'?d.typ>=4&&d.typ<=6:S.tab=='sub'?d.typ>=7:d.typ==S.tab);
  if(S.q)L=L.filter(d=>d.status!='archived');
  const soon=S.cnt?S.cnt.soon:V.filter(mkExp).length,pend=S.cnt?S.cnt.pending:V.filter(d=>d.status=='review').length;
- const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=soon+(S.cnt?S.cnt.expired:V.filter(d=>d.exp&&days(d.exp)<0).length)+openReqs;
+ const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=u.role=='employee'?soon:((S.ntf&&S.ntf.count!=null)?S.ntf.count:(soon+pend+(S.cnt?S.cnt.nofile:V.filter(noFile).length)+(S.cnt?S.cnt.expired:V.filter(d=>d.exp&&days(d.exp)<0).length)+openReqs));
  const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
  const fl=(k,t,n)=>`<div class="fi ${S.flt==k?'on':''}" data-f="${k}"><i class="fa-solid ${k=='all'?'fa-circle':k=='soon'?'fa-bell':k=='pending'?'fa-filter':'fa-square'}" ${k=='all'?'style="font-size:8px"':''}></i>${t}${n!=null?`<span class="n">${n}</span>`:''}</div>`;
  root.innerHTML=`
@@ -226,7 +227,7 @@ function bind(){
  lo.onclick=async()=>{try{await api.logout()}catch(e){}localStorage.clear();S.user=null;loginView()};av.onclick=e=>{e.stopPropagation();const old=document.getElementById('umenu');if(old){old.remove();return}const u=S.user;const m=document.createElement('div');m.id='umenu';m.className='umenu';m.innerHTML=`<div class="nm">${esc(u.name)}</div><div class="rl">${ROLES[u.role]}${u.role=='admin'?' — '+esc((SECS.find(x=>x[0]==u.sec)||[0,''])[1]):''} · ${esc(u.code)}</div><button class="btn p" id="lgo" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> تسجيل خروج</button><button class="btn" id="cpw" style="width:100%;margin-top:6px"><i class="fa-solid fa-key"></i> تغيير كلمة السر</button>`;document.body.appendChild(m);m.querySelector('#cpw').onclick=()=>{m.remove();pwModal()};m.querySelector('#lgo').onclick=()=>{localStorage.clear();S.user=null;m.remove();loginView()};setTimeout(()=>document.addEventListener('click',function f(ev){if(!m.contains(ev.target)){m.remove()}document.removeEventListener('click',f)}),0)};
  pj.onchange=()=>{S.proj=pj.value==='all'?'all':+pj.value;localStorage.setItem('dcc_proj',String(S.proj));S.sel=null;S.page=0;S.q='';S.flt='all';S.tab='all';loadPage().then(render)};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
- document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
+ document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else notifView()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
  $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='projects'){S.side=false;render();projectsView();return}if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
  $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;S.sel=null;S.page=0;loadPage().then(render)});
@@ -282,6 +283,30 @@ function editMetaModal(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>تعديل بيانات المستند</h3><label>العنوان</label><input id="et" value="${esc(d.title)}"><label>تاريخ الانتهاء (اختياري)</label><input id="ee" type="date" value="${d.exp||''}"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{try{Object.assign(d,await api.editMeta(d.id,m.querySelector('#et').value,m.querySelector('#ee').value));m.remove();render()}catch(e){alert(e.message)}}}
+const NTFK={pending:['بانتظار الاعتماد','fa-hourglass-half','#b8860b','pending'],nofile:['مستندات بلا ملف','fa-file-circle-exclamation','#dc3545','nofile'],expiring:['عقود تنتهي خلال 30 يوم','fa-calendar-day','#b8860b','soon'],expired:['عقود منتهية','fa-calendar-xmark','#dc3545','expired']};
+const ntfSecN=n=>((SECS.find(x=>x[0]==n)||[0,''])[1]);
+async function refreshAlerts(){if(!S.user||!CFG.supabaseUrl||S.user.role=='employee')return;try{const before=(S.ntf&&S.ntf.count)||0;S.cnt=await api.counts();S.ntf=await api.notifs();S.reqs=await api.reqList();if((S.ntf.count||0)>before)toast('فيه '+(S.ntf.count||0)+' حاجة محتاجة متابعة — دوس على الجرس',true);render()}catch(e){}}
+function notifView(){const u=S.user,mgr=u.role=='manager';
+ const m=modal('<h3>الإشعارات</h3><div id="nb">جاري التحميل...</div>');
+ const draw=()=>{const it=(S.ntf&&S.ntf.items)||[];const open=(S.reqs||[]).filter(r=>r.status=='open');
+  let html=`<div class="sec">محتاج متابعة (${it.length})</div>`;
+  if(!it.length)html+='<div class="hint" style="border:0">مفيش حاجة ناقصة دلوقتي.</div>';
+  ['pending','nofile','expiring','expired'].forEach(k=>{const rows=it.filter(x=>x.kind==k);if(!rows.length)return;const q=NTFK[k];
+   html+=`<div style="margin:12px 0 4px;font-weight:700;color:${q[2]}"><i class="fa-solid ${q[1]}"></i> ${q[0]} (${rows.length})</div>`;
+   html+=rows.slice(0,12).map(r=>`<div class="lg" data-nt="${esc(q[3])}" data-ns="${r.sec}"><i class="fa-solid fa-file-lines" style="color:var(--mu)"></i><span><b>${esc(r.title)}</b><div style="font-size:11px;color:var(--mu)"><span class="code">${esc(r.code||'')}</span> · ${esc(ntfSecN(r.sec))}${r.who?' · '+esc(r.who):''}${r.dt?' · '+esc(r.dt):''}</div></span></div>`).join('');
+   if(rows.length>12)html+=`<div style="font-size:11px;color:var(--mu);padding:2px 6px">و${rows.length-12} كمان — افتح الفلتر من القايمة</div>`});
+  html+=`<div class="sec">طلبات مستندات ناقصة مفتوحة (${open.length})</div>`;
+  html+=open.length?open.map(r=>`<div class="lg"><i class="fa-solid fa-clipboard-question" style="color:#e0a800"></i><span><b>${esc(ntfSecN(r.sec))}</b> — ${esc(((SECS.find(x=>x[0]==r.sec)||[0,'',0,[]])[3][r.typ-1])||('نوع '+r.typ))}<div>${esc(r.note||'')}</div><div style="color:var(--mu);font-size:11px">من ${esc(r.by||'')} · ${esc(r.at||'')}</div><button class="btn" data-rd="${r.id}" style="margin-top:4px">تم / اتقفل</button></span></div>`).join(''):'<div class="hint" style="border:0">مفيش طلبات مفتوحة.</div>';
+  if(mgr)html+='<button class="btn p" id="rn" style="width:100%;margin:10px 0">+ طلب مستند ناقص من قسم</button>';
+  html+='<div style="margin-top:8px;display:flex;gap:8px"><button class="btn" id="ra" style="flex:1"><i class="fa-solid fa-rotate"></i> تحديث</button><button class="btn" id="rc" style="flex:1">إغلاق</button></div>';
+  m.querySelector('.box').innerHTML=html;
+  m.querySelector('#rc').onclick=()=>m.remove();
+  m.querySelector('#ra').onclick=async()=>{try{S.ntf=await api.notifs();S.reqs=await api.reqList();draw();render()}catch(e){alert(e.message)}};
+  const rn=m.querySelector('#rn');if(rn)rn.onclick=()=>{m.remove();reqNew()};
+  m.querySelectorAll('[data-rd]').forEach(b=>b.onclick=async()=>{try{await api.reqDone(+b.dataset.rd);S.reqs=await api.reqList();S.ntf=await api.notifs();draw();render()}catch(e){alert(e.message)}});
+  m.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{S.flt=b.dataset.nt;S.sec=+b.dataset.ns;S.sel=null;S.q='';S.page=0;m.remove();loadPage().then(render)});
+ };
+ draw();api.notifs().then(x=>{S.ntf=x;if(document.body.contains(m))draw()}).catch(e=>{m.querySelector('#nb').textContent=e.message})}
 function reqView(){const u=S.user,mgr=u.role=='manager';
  const secName=n=>(SECS.find(x=>x[0]==n)||[0,'؟'])[1],typName=(n,t)=>{const x=SECS.find(y=>y[0]==n);return x&&x[3][t-1]?x[3][t-1]:'نوع '+t};
  const m=modal('');const draw=()=>{const L=S.reqs||[];const open=L.filter(r=>r.status=='open'),done=L.filter(r=>r.status!='open');
