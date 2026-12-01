@@ -142,13 +142,12 @@ function render(){
  const cnt=n=>V.filter(d=>d.sec==n).length;
  let L=V.filter(d=>d.sec==S.sec);
  if(S.flt=='all'){}else{L=V;if(S.flt=='week')L=L.filter(d=>days(d.date)>=-7);if(S.flt=='pending')L=L.filter(d=>d.status=='review');if(S.flt=='nofile')L=L.filter(noFile);if(S.flt=='soon')L=L.filter(mkExp);if(S.flt=='expired')L=L.filter(d=>d.exp&&days(d.exp)<0);if(S.flt=='archived')L=L.filter(d=>d.status=='archived')}
- if(S.flt!='archived'&&!S.q)L=L.filter(d=>d.status!='archived');
  if(S.flt=='all'&&S.tab!='all')L=L.filter(d=>d.typ==S.tab);
  if(S.q){const q=S.q.toLowerCase();L=V.filter(d=>codeOf(d).toLowerCase().includes(q)||d.title.toLowerCase().includes(q)||(S.qids||[]).includes(d.id))}
  const tabsDef=sec[3].map((t,i)=>[i+1,t]);
  const groups=S.sec==1?[['all','الكل'],[1,'العقود الرئيسية','1.1'],[2,'الملاحق','1.2'],[3,'مقترحات إضافية','1.3'],['sup','عقود الموردين','1.4-1.6'],['sub','عقود مقاولي الباطن','1.7-1.9']]:[['all','الكل'],...tabsDef.map(t=>[t[0],t[1],S.sec+'.'+t[0]])];
  const inTab=d=>S.tab=='all'||(S.tab=='sup'?d.typ>=4&&d.typ<=6:S.tab=='sub'?d.typ>=7:d.typ==S.tab);
- if(S.flt=='all'&&!S.q)L=V.filter(d=>d.sec==S.sec&&inTab(d));
+ if(S.flt=='all'&&!S.q)L=V.filter(d=>d.sec==S.sec&&inTab(d));if(S.flt!='archived'&&!S.q)L=L.filter(d=>d.status!='archived');
  const soon=V.filter(mkExp).length,pend=V.filter(d=>d.status=='review').length;
  const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=soon+V.filter(d=>d.exp&&days(d.exp)<0).length+openReqs;
  const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
