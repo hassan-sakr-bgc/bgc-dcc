@@ -172,7 +172,7 @@ function render(){
  root.innerHTML=`
  <div class="top"><button class="ic menu-btn" id="mb"><i class="fa-solid fa-bars"></i></button><span class="brand">BGC-DCC</span><select id="pj" class="pj" title="المشروع">${S.user.role=='manager'?`<option value="all" ${S.proj==='all'?'selected':''}>كل المشاريع</option>`:''}${S.projects.map(p=>`<option value="${p.id}" ${p.id==S.proj?'selected':''}>${esc(p.num)}${p.name?' — '+esc(p.name):''}</option>`).join('')}</select><span class="crumb">${esc(sec[1])}</span><span class="sp"></span>
  <div class="search"><i class="fa-solid fa-magnifying-glass"></i>&nbsp;<input id="q" placeholder="دوّر بالكود… أو بأي كلمة من جوه المستند (OCR)" value="${esc(S.q)}"></div>
- <button class="ic" id="timo" title="تيمو"><i class="fa-solid fa-robot"></i></button><button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
+ <button class="ic" id="timo" title="تيمو"><i class="fa-solid fa-robot"></i><span class="ail">AI</span></button><button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
  <div class="av" id="av" title="خروج">${esc(u.name.replace(/^(أ\/|م\.)\s*/,'')[0])}</div></div>
  <div class="drawer-bg ${S.side?'open':''}" id="dbg"></div>
  <div class="app">
@@ -346,7 +346,7 @@ function timoOpen(docId){if(docId)timoDoc=docId;let p=document.getElementById('t
 function timoFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}
 function timoDraw(){const p=document.getElementById('timop');if(!p)return;const d=timoDoc?S.docs.find(x=>x.id==timoDoc):null;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- p.innerHTML=`<div class="th"><b><i class="fa-solid fa-robot"></i> تيمو</b><span style="flex:1"></span><button class="ic" id="tsp" title="قراءة الردود بصوت" style="${timoSpeak?'':'opacity:.5'}"><i class="fa-solid fa-volume-high"></i></button><button class="ic" id="tx"><i class="fa-solid fa-xmark"></i></button></div>
+ p.innerHTML=`<div class="th"><b><i class="fa-solid fa-robot"></i> تيمو<span class="aip">AI</span></b><span style="flex:1"></span><button class="ic" id="tsp" title="قراءة الردود بصوت" style="${timoSpeak?'':'opacity:.5'}"><i class="fa-solid fa-volume-high"></i></button><button class="ic" id="tx"><i class="fa-solid fa-xmark"></i></button></div>
  <div class="tb" id="tb">${timoHist.length?'':'<div class="tn">أنا تيمو، مساعد الأرشيف. اسألني عن مستنداتك، اللي قرب ينتهي، أو الطلبات الناقصة.<br><small>بشوف بس المستندات اللي ليك صلاحية عليها، ومبنفذش أي حاجة لوحدي. نص المستند بيتبعت بس لما تسألني عن مستند محدد.</small></div>'}${timoHist.map(m=>`<div class="tm ${m.r}">${timoFmt(m.t)}</div>`).join('')}</div>
  ${d?`<div class="tc">عن المستند: <b>${codeOf(d)}</b> <a id="tnd">✕</a></div>`:''}
  <div class="ti"><input id="tin" placeholder="اكتب سؤالك..." enterkeyhint="send">${SR?'<button class="ic" id="tmic" title="اتكلم"><i class="fa-solid fa-microphone"></i></button>':''}<button class="btn p" id="tsd"><i class="fa-solid fa-paper-plane"></i></button></div>`;
