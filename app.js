@@ -150,6 +150,34 @@ const noFile=d=>!(d.vers&&d.vers[0]&&d.vers[0].fname);
 const nfH=d=>noFile(d)?' <span class="st exp" style="font-size:11px">بلا ملف</span>':'';
 function ocrH(d){const v=d.vers&&d.vers[0];if(!v||!v.fname||!v.ocr_total)return '';const t=v.ocr_total,dn=v.ocr_done||0,sk=t>300?t-300:0,stt=v.ocr_status;const lab=stt=='done'?'خلصت':stt=='partial'?'خلصت — فيه صفحات اتفوّتت':stt=='paused'?'وقفت — محتاجة تكملة':'شغالة';return `<div style="font-size:12px;color:var(--mu);margin:6px 0 2px"><i class="fa-solid fa-magnifying-glass"></i> الفهرسة: ${dn} من ${t} صفحة — ${lab}${sk?' · '+sk+' صفحة ما اتفهرسوش (حد 300)':''}${(stt=='running'&&dn<Math.min(t,300))?' · هتكمّل لوحدها':''}</div>`}
 function mkExp(d){return d.exp&&days(d.exp)>=0&&days(d.exp)<=30}
+const upBy=d=>{const v=(d.vers||[])[0];return (v&&v.by)||d.owner||''};
+const upAt=d=>{const v=(d.vers||[])[0];if(!v||!v.at)return '';try{return new Date(v.at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'})}catch(e){return ''}}
+function stampBand(lines){const c=document.createElement('canvas');c.width=1240;c.height=150;const x=c.getContext('2d');
+ x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ x.strokeStyle='#a30d25';x.lineWidth=4;x.beginPath();x.moveTo(0,c.height-2);x.lineTo(c.width,c.height-2);x.stroke();
+ x.direction='rtl';x.textAlign='right';
+ x.fillStyle='#a30d25';x.font='bold 30px sans-serif';x.fillText('BGC-DCC — أرشيف المشروعات',c.width-24,40);
+ x.fillStyle='#222';x.font='28px sans-serif';x.fillText(lines[0],c.width-24,84);
+ x.fillStyle='#555';x.font='22px sans-serif';x.fillText(lines[1],c.width-24,122);
+ return c.toDataURL('image/png')}
+async function stampedCopy(d,n){
+ const v=(d.vers||[]).find(x=>x.n==n)||(d.vers||[])[0];
+ const r=await api.fileUrl(d.id,n,'view');const res=await fetch(r.url);if(!res.ok)throw new Error('تعذر تحميل الملف');
+ const buf=await res.arrayBuffer();
+ const who=v.by||d.owner||'';const at=v.at?new Date(v.at):new Date();
+ const dt=at.toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
+ const band=stampBand(['رُفع بواسطة: '+who+' — '+dt,'الكود '+codeOf(d)+' · نسخة عرض/طباعة — الأصل محفوظ بدون تعديل']);
+ const isPdf=/pdf/i.test(v.mime||'')||/\.pdf$/i.test(v.fname||'');
+ if(isPdf){
+  if(!window.PDFLib)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+  const pdf=await PDFLib.PDFDocument.load(buf,{ignoreEncryption:true});const png=await pdf.embedPng(band);
+  pdf.getPages().forEach(p=>{const sz=p.getSize();const h=Math.min(72,sz.height*0.1);p.drawImage(png,{x:0,y:sz.height-h,width:sz.width,height:h})});
+  const out=await pdf.save();return URL.createObjectURL(new Blob([out],{type:'application/pdf'}));
+ }
+ const bmp=await createImageBitmap(new Blob([buf],{type:v.mime||'image/png'}));
+ const c=document.createElement('canvas');const bh=Math.round(bmp.width*150/1240);c.width=bmp.width;c.height=bmp.height+bh;
+ const x=c.getContext('2d');x.drawImage(bmp,0,bh);const im=new Image();im.src=band;await im.decode();x.drawImage(im,0,0,c.width,bh);
+ const blob=await new Promise(z=>c.toBlob(z,'image/png'));return URL.createObjectURL(blob)}
 function lv(d){return d.lvl==null?(canEdit(d)?5:1):d.lvl}
 const LVN=['','مشاهدة','تحميل','تعديل','إدارة','مالك/مسؤول'];
 const LVD=['','تشوف المستند وتفتحه فقط','تشوف وتحمّل الملف','تعدّل العنوان وتاريخ الانتهاء وتغيّر الحالة (مسودة/قيد الاعتماد)','ترفع نسخة جديدة وتشارك المستند مع غيرك','كل الصلاحيات'];
@@ -196,10 +224,10 @@ function render(){
    <span style="color:var(--mu)">${S.q?L.length:(S.total||L.length)} مستند</span>${S.q?'':`<span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)"><button class="btn" id="pv" ${S.page<=0?'disabled':''}>السابق</button><span>صفحة ${S.page+1} من ${Math.max(1,Math.ceil((S.total||0)/PAGE))}</span><button class="btn" id="nx" ${((S.page+1)*PAGE>=(S.total||0))?'disabled':''}>التالي</button></span>`}</div>
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
   ${curProj()?`<div class="hint">الكود <b>${esc(curProj().num)}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}`:''}
-  <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
-  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b>${nfH(d)}${hitsH(d)}</td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
+  <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>رُفع بواسطة</th><th>تاريخ الرفع</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
+  ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b>${nfH(d)}${hitsH(d)}</td><td><span class="code">${codeOf(d)}</span></td><td>${esc(upBy(d))}</td><td>${esc(upAt(d))||fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
   </tbody></table>
-  <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}${nfH(d)}</span>${stBadge(d)}</div>${hitsH(d)}<span class="code">${codeOf(d)}</span><div class="m">${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
+  <div class="cards">${L.map(d=>`<div class="card ${mkExp(d)?'exp':''}" data-d="${d.id}"><div class="t"><span>${esc(d.title)}${nfH(d)}</span>${stBadge(d)}</div>${hitsH(d)}<span class="code">${codeOf(d)}</span><div class="m">${esc(upBy(d))} · ${esc(upAt(d))||fmt(d.date)} · ${d.size} MB</div></div>`).join('')}</div></div>
  </div>
  ${sel?previewHtml(sel):''}</div>${sel||S.side?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
  bind();}
@@ -210,7 +238,7 @@ function previewHtml(d){
  <div class="page"><div style="width:60%"></div><div></div><div style="width:80%"></div><div style="width:50%"></div>${d.status=='approved'?'<span class="stamp">معتمد</span>':''}</div>
  ${L<5&&d.myshare?`<div class="alert" style="background:#e8f4f8;color:#0c5460;border-color:#bee5eb">صلاحيتك على المستند ده: <b>${LVN[L]}</b> — ${LVD[L]}.<br>شاركه معاك: ${esc(d.myshare.by)}${d.myshare.exp?' · ينتهي '+fmt(d.myshare.exp):' · بدون تاريخ انتهاء'}</div>`:''}<h3 style="margin:0 0 8px">${esc(d.title)}${L>=3?` <a id="em" style="font-size:12px;cursor:pointer">تعديل</a>`:''}</h3>
  <div><span class="code">${codeOf(d)}</span> · ${esc(sec[1])} / ${esc(sec[3][d.typ-1])}</div>
- <div style="color:var(--mu);margin-top:6px">المالك: ${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div>
+ <div style="color:var(--mu);margin-top:6px">رُفع بواسطة: <b>${esc(upBy(d))}</b> · ${esc(upAt(d))||fmt(d.date)} · ${d.size} MB</div>
  ${noFile(d)?`<div class="alert">المستند ده مفيهوش ملف مرفوع. مينفعش يتعتمد قبل ما الملف يترفع.${L>=4?'<br><button class="btn p" id="af" style="margin-top:6px"><i class="fa-solid fa-paperclip"></i> أرفق الملف</button><input type="file" id="afi" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" style="display:none">':''}</div>`:''}
  <div class="seg">${['approved','review','draft','archived'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${(k=='approved'?L>=5&&!noFile(d):L>=3)?'':'disabled'}>${ST[k]}</button>`).join('')}</div>
  ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
@@ -240,7 +268,7 @@ function bind(){
  $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){alert(err.message)}b.textContent='تحقق'});
  $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
-  const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n,lv(d)>=2?'download':'view');if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
+  const w=window.open('','_blank');try{const url=await stampedCopy(d,n);if(w)w.location.href=url;else location.href=url}catch(err){if(w)w.close();alert('تعذر تجهيز نسخة العرض/الطباعة: '+(err.message||''))}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
  const af=document.getElementById('af'),afi=document.getElementById('afi');if(af){af.onclick=()=>afi.click();afi.onchange=async()=>{const f=afi.files[0];if(!f)return;af.disabled=true;af.textContent='جاري الرفع...';try{await attachDup(S.sel,f);await loadPage();render();toast('الملف اترفع واتحفظت بصمته')}catch(e){af.disabled=false;af.textContent='أرفق الملف';alert(e&&e.canceled?'اتلغى الرفع.':'فشل رفع الملف: '+(e.message||''))}}}const ix=document.getElementById('ix');if(ix)ix.onclick=()=>ocrIndex(S.sel);const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;const em=document.getElementById('em');if(em)em.onclick=editMetaModal;
@@ -336,7 +364,7 @@ const REPS={
  miss:['طلبات المستندات الناقصة',()=>({cols:['القسم','النوع','ملاحظة','طلبها','التاريخ','الحالة'],rows:(S.reqs||[]).map(r=>{const x=SECS.find(y=>y[0]==r.sec);return[x?x[1]:r.sec,x&&x[3][r.typ-1]||r.typ,r.note||'',r.by,r.at,r.status=='open'?'مفتوح':'اتقفل']})})],
  cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','قيد الاعتماد','مسودة','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=R().filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(d=>d.status=='review').length,L.filter(d=>d.status=='draft').length,L.filter(mkExp).length]})})]};
 function R(){return ALL||S.docs}
-function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','المالك','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],d.owner,d.exp||'',d.size])}}
+function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','رُفع بواسطة','تاريخ الرفع','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],upBy(d),upAt(d)||fmt(d.date),d.exp||'',d.size])}}
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة Excel (محتاج إنترنت)'));document.head.appendChild(e)})}
 async function reportsView(){let key='exp30';await allDocs();
  const m=modal('');const draw=()=>{const r=REPS[key][1]();
