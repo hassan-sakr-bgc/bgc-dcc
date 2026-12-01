@@ -17,7 +17,7 @@ const D=s=>new Date(s+'T12:00:00');
 const fmt=d=>{d=new Date(d);return d.getDate()+' '+['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][d.getMonth()]};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const days=d=>Math.ceil((new Date(d)-NOW)/864e5);
-const codeOf=x=>`${PROJ}-${x.sec}.${x.typ}-${String(x.ser).padStart(4,'0')}`;
+const codeOf=x=>`${x.pnum||PROJ}-${x.sec}.${x.typ}-${String(x.ser).padStart(4,'0')}`;
 
 /* ---------- demo data layer (localStorage) ---------- */
 const demoUsers=[
@@ -70,6 +70,7 @@ const demo={
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
  async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async listPage(sec,flt,tlo,thi,off,lim){const a=this.load().filter(d=>flt=='archived'?d.status=='archived':true);return{rows:a.slice(off,off+lim),total:a.length}},async counts(){return{secs:{},all:0,pending:0,archived:0,soon:0,expired:0,nofile:0,openreqs:0}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
  async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
+ async projectsAll(){return{projects:[{id:1,num:PROJ,name:'',status:'active',types:[],docs:0}],types:[]}},async projectCreate(){throw new Error('المشاريع بتشتغل على النسخة المتصلة بالخادم فقط')},async projectUpdate(){throw new Error('المشاريع بتشتغل على النسخة المتصلة بالخادم فقط')},async ptypeAdd(){throw new Error('بتشتغل على النسخة المتصلة بالخادم فقط')},async uploadAbort(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
 const sb=CFG.supabaseUrl?{
@@ -80,7 +81,7 @@ const sb=CFG.supabaseUrl?{
  tok(){return JSON.parse(localStorage.getItem('dcc_s')||'{}').token},
  async login(c,s){return this.rpc('login',{p_code:c,p_secret:s})},
  async list(){return this.rpc('list',{p_token:this.tok()})},
- async add(d){return this.rpc('add',{p_token:this.tok(),p_sec:d.sec,p_typ:d.typ,p_title:d.title,p_exp:d.exp,p_size:d.size})},
+ async add(d){return this.rpc('add',{p_token:this.tok(),p_proj:d.proj,p_sec:d.sec,p_typ:d.typ,p_title:d.title,p_exp:d.exp,p_size:d.size})},
  async setStatus(id,k){return this.rpc('set_status',{p_token:this.tok(),p_id:id,p_status:k})},
  async newVersion(id,n){return this.rpc('new_version',{p_token:this.tok(),p_id:id,p_note:n})},
  async share(id,c,l,e){return this.rpc('share',{p_token:this.tok(),p_id:id,p_code:c,p_level:l,p_exp:e||null})},
@@ -89,9 +90,14 @@ const sb=CFG.supabaseUrl?{
  async reqDone(id){return this.rpc('req_done',{p_token:this.tok(),p_id:id})},
  async ocrPages(id,n,pages,total,done,status){return this.rpc('ocr_pages',{p_token:this.tok(),p_id:id,p_n:n,p_pages:pages,p_total:total,p_done:done==null?null:done,p_status:status||null})},
  async ocrState(id){return this.rpc('ocr_state',{p_token:this.tok(),p_id:id})},
- async listPage(sec,flt,tlo,thi,off,lim){return this.rpc('list_page',{p_token:this.tok(),p_sec:sec==null?null:sec,p_flt:flt||null,p_tlo:tlo==null?null:tlo,p_thi:thi==null?null:thi,p_offset:off||0,p_limit:lim||50})},
- async counts(){return this.rpc('counts',{p_token:this.tok()})},
- async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q})},
+ async listPage(sec,flt,tlo,thi,off,lim){return this.rpc('list_page',{p_token:this.tok(),p_sec:sec==null?null:sec,p_flt:flt||null,p_tlo:tlo==null?null:tlo,p_thi:thi==null?null:thi,p_offset:off||0,p_limit:lim||50,p_proj:pArg()})},
+ async counts(){return this.rpc('counts',{p_token:this.tok(),p_proj:pArg()})},
+ async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q,p_proj:pArg()})},
+ async projectsAll(){return this.rpc('projects_all',{p_token:this.tok()})},
+ async projectCreate(o){return this.rpc('project_create',{p_token:this.tok(),p_num:o.num,p_name:o.name,p_types:o.types,p_client:o.client,p_kind:o.kind,p_loc:o.loc,p_start:o.start||null,p_due:o.due||null,p_value:o.value===''||o.value==null?null:+o.value,p_descr:o.descr})},
+ async projectUpdate(id,o){return this.rpc('project_update',{p_token:this.tok(),p_id:id,p_name:o.name,p_client:o.client,p_kind:o.kind,p_loc:o.loc,p_start:o.start||null,p_due:o.due||null,p_value:o.value===''||o.value==null?null:+o.value,p_descr:o.descr,p_status:o.status})},
+ async ptypeAdd(n){return this.rpc('ptype_add',{p_token:this.tok(),p_name:n})},
+ async uploadAbort(id){try{return await this.rpc('upload_abort',{p_token:this.tok(),p_id:id})}catch(e){return null}},
  async changePw(o,n){return this.rpc('change_pw',{p_token:this.tok(),p_old:o,p_new:n})},
  async timo(q,docId,history){return(await this.fn2('dcc-timo',{q,doc_id:docId||null,history})).answer},
  async fn2(name,a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/'+name,{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بتيمو';if(/الجلسة/.test(m)){this.sessExp(f||'')}throw new Error(m)}return d},
@@ -116,12 +122,18 @@ const api=sb||demo;
 window.DCC_API=api;
 
 /* ---------- app ---------- */
-let S={reqs:[],user:null,docs:[],sec:1,tab:'all',flt:'all',q:'',sel:null,side:false,page:0,total:0,cnt:null};
+const pArg=()=>(typeof S!=='undefined'&&S.proj&&S.proj!=='all')?S.proj:null;
+let S={proj:null,projects:[],ptypes:[],reqs:[],user:null,docs:[],sec:1,tab:'all',flt:'all',q:'',sel:null,side:false,page:0,total:0,cnt:null};
 const PAGE=50;
+const inProj=d=>S.proj==='all'||!S.proj||d.proj==null||d.proj==S.proj;
+function curProj(){return S.projects.find(p=>p.id==S.proj)}
+async function loadProjects(){try{const r=await api.projectsAll();S.projects=r.projects||[];S.ptypes=r.types||[]}catch(e){}
+ const st=localStorage.getItem('dcc_proj');const ok=v=>v==='all'?S.user.role==='manager':S.projects.some(p=>p.id==v);
+ let v=st==='all'?'all':(st?+st:null);if(v==null||!ok(v)){const a=S.projects.find(p=>p.status==='active')||S.projects[0];v=a?a.id:null}S.proj=v}
 function tabRange(){const t=S.tab;if(t=='all'||S.flt!='all')return[null,null];if(t=='sup')return[4,6];if(t=='sub')return[7,9];return[t,t]}
 let ALL=null;
-async function allDocs(){try{ALL=await api.list();return ALL}catch(e){return S.docs}}
-async function loadPage(){try{S.cnt=await api.counts()}catch(e){}if(S.q){S.docs=await api.list();S.total=S.docs.length;return}const tr=tabRange();try{const r=await api.listPage(S.flt=='all'?S.sec:null,S.flt,tr[0],tr[1],S.page*PAGE,PAGE);S.docs=r.rows||[];S.total=r.total||0}catch(e){S.docs=[];S.total=0}}
+async function allDocs(){try{ALL=(await api.list()).filter(inProj);return ALL}catch(e){return S.docs}}
+async function loadPage(){try{S.cnt=await api.counts()}catch(e){}if(S.q){S.docs=(await api.list()).filter(inProj);S.total=S.docs.length;return}const tr=tabRange();try{const r=await api.listPage(S.flt=='all'?S.sec:null,S.flt,tr[0],tr[1],S.page*PAGE,PAGE);S.docs=r.rows||[];S.total=r.total||0}catch(e){S.docs=[];S.total=0}}
 const root=document.getElementById('root');
 if(CFG.stagingBanner)document.getElementById('stg').style.display='block';
 
@@ -141,7 +153,7 @@ function loginView(){
  root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الحساب</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
-async function boot(){S.side=false;S.sel=null;S.page=0;await loadPage();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
+async function boot(){S.side=false;S.sel=null;S.page=0;await loadProjects();await loadPage();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
 function render(){
  const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||(S.cnt?((S.cnt.secs||{})[s[0]]||0)>0:V.some(d=>d.sec==s[0])));
  if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
@@ -158,7 +170,7 @@ function render(){
  const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
  const fl=(k,t,n)=>`<div class="fi ${S.flt==k?'on':''}" data-f="${k}"><i class="fa-solid ${k=='all'?'fa-circle':k=='soon'?'fa-bell':k=='pending'?'fa-filter':'fa-square'}" ${k=='all'?'style="font-size:8px"':''}></i>${t}${n!=null?`<span class="n">${n}</span>`:''}</div>`;
  root.innerHTML=`
- <div class="top"><button class="ic menu-btn" id="mb"><i class="fa-solid fa-bars"></i></button><span class="brand">BGC-DCC</span><span class="crumb">الأرشيف / ${esc(sec[1])} — مشروع ${PROJ}</span><span class="sp"></span>
+ <div class="top"><button class="ic menu-btn" id="mb"><i class="fa-solid fa-bars"></i></button><span class="brand">BGC-DCC</span><select id="pj" class="pj" title="المشروع">${S.user.role=='manager'?`<option value="all" ${S.proj==='all'?'selected':''}>كل المشاريع</option>`:''}${S.projects.map(p=>`<option value="${p.id}" ${p.id==S.proj?'selected':''}>${esc(p.num)}${p.name?' — '+esc(p.name):''}</option>`).join('')}</select><span class="crumb">${esc(sec[1])}</span><span class="sp"></span>
  <div class="search"><i class="fa-solid fa-magnifying-glass"></i>&nbsp;<input id="q" placeholder="دوّر بالكود… أو بأي كلمة من جوه المستند (OCR)" value="${esc(S.q)}"></div>
  <button class="ic" id="timo" title="تيمو"><i class="fa-solid fa-robot"></i></button><button class="ic" id="bell"><i class="fa-solid fa-bell"></i>${alerts?`<span class="badge">${alerts}</span>`:''}</button>
  <div class="av" id="av" title="خروج">${esc(u.name.replace(/^(أ\/|م\.)\s*/,'')[0])}</div></div>
@@ -166,9 +178,9 @@ function render(){
  <div class="app">
  <div class="side ${S.side?'open':''}">
   <div class="hd" style="display:none"></div>
-  <h6>المجلدات — مشروع ${PROJ} · ${ROLES[u.role]}</h6>
+  <h6>المجلدات — ${S.proj==='all'?'كل المشاريع':'مشروع '+esc((curProj()||{}).num||'')} · ${ROLES[u.role]}</h6>
   ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
-  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',S.cnt?S.cnt.nofile:V.filter(noFile).length)}${fl('archived','مؤرشف',S.cnt?S.cnt.archived:V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
+  <div class="fi" data-f="projects"><i class="fa-solid fa-diagram-project"></i>مشاريع<span class="n">${S.projects.length}</span></div><h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',S.cnt?S.cnt.nofile:V.filter(noFile).length)}${fl('archived','مؤرشف',S.cnt?S.cnt.archived:V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
   ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="reports"><i class="fa-solid fa-file-lines"></i>التقارير</div><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
   <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
  </div>
@@ -176,7 +188,7 @@ function render(){
   <div class="bar"><button class="btn p" id="up"><i class="fa-solid fa-upload"></i> رفع مستند</button>
    <span style="color:var(--mu)">${S.q?L.length:(S.total||L.length)} مستند</span>${S.q?'':`<span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)"><button class="btn" id="pv" ${S.page<=0?'disabled':''}>السابق</button><span>صفحة ${S.page+1} من ${Math.max(1,Math.ceil((S.total||0)/PAGE))}</span><button class="btn" id="nx" ${((S.page+1)*PAGE>=(S.total||0))?'disabled':''}>التالي</button></span>`}</div>
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
-  <div class="hint">الكود <b>${PROJ}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
+  <div class="hint">الكود <b>${esc((curProj()||{}).num||PROJ)}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
   <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
   ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b>${nfH(d)}${hitsH(d)}</td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
   </tbody></table>
@@ -206,17 +218,18 @@ function bind(){
  const $=s=>root.querySelectorAll(s);
  q.onkeydown=async e=>{if(e.key=='Enter'){S.q=q.value.trim();S.qids=[];S.qh={};if(S.q.length>1){try{const r=await api.search(S.q)||[];S.qids=r.map(x=>x.id);r.forEach(x=>S.qh[x.id]=x.hits||[])}catch(err){}}render()}};
  lo.onclick=async()=>{try{await api.logout()}catch(e){}localStorage.clear();S.user=null;loginView()};av.onclick=e=>{e.stopPropagation();const old=document.getElementById('umenu');if(old){old.remove();return}const u=S.user;const m=document.createElement('div');m.id='umenu';m.className='umenu';m.innerHTML=`<div class="nm">${esc(u.name)}</div><div class="rl">${ROLES[u.role]}${u.role=='admin'?' — '+esc((SECS.find(x=>x[0]==u.sec)||[0,''])[1]):''} · ${esc(u.code)}</div><button class="btn p" id="lgo" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> تسجيل خروج</button><button class="btn" id="cpw" style="width:100%;margin-top:6px"><i class="fa-solid fa-key"></i> تغيير كلمة السر</button>`;document.body.appendChild(m);m.querySelector('#cpw').onclick=()=>{m.remove();pwModal()};m.querySelector('#lgo').onclick=()=>{localStorage.clear();S.user=null;m.remove();loginView()};setTimeout(()=>document.addEventListener('click',function f(ev){if(!m.contains(ev.target)){m.remove()}document.removeEventListener('click',f)}),0)};
+ pj.onchange=()=>{S.proj=pj.value==='all'?'all':+pj.value;localStorage.setItem('dcc_proj',String(S.proj));S.sel=null;S.page=0;S.q='';S.flt='all';S.tab='all';loadPage().then(render)};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
  $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
- $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
+ $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='projects'){S.side=false;render();projectsView();return}if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
  $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;S.sel=null;S.page=0;loadPage().then(render)});
  $('[data-d]').forEach(e=>e.onclick=()=>{S.sel=+e.dataset.d;api.log&&api.log(S.sel,S.user,'فتح المستند للاطلاع');render()});
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
  const pv=document.getElementById('pv');if(pv)pv.onclick=()=>{if(S.page>0){S.page--;S.sel=null;loadPage().then(render)}};
  const nx=document.getElementById('nx');if(nx)nx.onclick=()=>{if((S.page+1)*PAGE<(S.total||0)){S.page++;S.sel=null;loadPage().then(render)}};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
-  try{const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
+  try{if(k=='approved'&&api.fn){const vr=await api.fn({action:'verify',id:d.id,n:d.vers[0].n});if(!vr.ok){alert('مينفعش الاعتماد: بصمة الملف مش مطابقة أو الملف مفقود.');return}}const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
  $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){alert(err.message)}b.textContent='تحقق'});
  $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
@@ -229,23 +242,27 @@ function pwModal(){const m=modal(`<h3 style="margin:0 0 10px">تغيير كلم�
 function modal(h){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.appendChild(m);return m}
 function uploadModal(){
  const u=S.user,secs=SECS.filter(s=>u.role=='manager'||u.role!='manager'&&(u.role=='admin'?s[0]==u.sec:true));
- const m=modal(`<h3>رفع مستند</h3><label>القسم</label><select id="us">${secs.map(s=>`<option value="${s[0]}" ${s[0]==S.sec?'selected':''}>${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="ut"></select><label>العنوان</label><input id="ui" placeholder="مثال: عقد مورد — حديد تسليح"><label>تاريخ الانتهاء (اختياري)</label><input id="ue" type="date"><label>الملف (PDF أو صورة أو Word أو Excel)</label><input type="file" id="uf" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"><label>أو التقط صورة بالكاميرا</label><input type="file" id="uc2" accept="image/*" capture="environment"><div class="hint" style="padding:10px 0;border:0">الكود المتوقع: <b class="code" id="uc"></b></div><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
+ const m=modal(`<h3>رفع مستند</h3><label>المشروع</label><select id="up_p">${S.projects.filter(p=>p.status=='active').map(p=>`<option value="${p.id}" ${p.id==S.proj?'selected':''}>${esc(p.num)}${p.name?' — '+esc(p.name):''}</option>`).join('')}</select><label>القسم</label><select id="us">${secs.map(s=>`<option value="${s[0]}" ${s[0]==S.sec?'selected':''}>${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="ut"></select><label>العنوان</label><input id="ui" placeholder="مثال: عقد مورد — حديد تسليح"><label>تاريخ الانتهاء (اختياري)</label><input id="ue" type="date"><label>الملف (PDF أو صورة أو Word أو Excel)</label><input type="file" id="uf" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"><label>أو التقط صورة بالكاميرا</label><input type="file" id="uc2" accept="image/*" capture="environment"><div class="hint" style="padding:10px 0;border:0">الكود المتوقع: <b class="code" id="uc"></b></div><div style="display:flex;gap:8px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
  const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#us').value);m.querySelector('#ut').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('');g()};
- const g=()=>{const s=+m.querySelector('#us').value,t=+m.querySelector('#ut').value;m.querySelector('#uc').textContent='3896-'+s+'.'+t+'-(الرقم التسلسلي بيتحدد تلقائي بعد الحفظ)'};
- m.querySelector('#us').onchange=f;m.querySelector('#ut').onchange=g;f();
+ const g=()=>{const s=+m.querySelector('#us').value,t=+m.querySelector('#ut').value;const pp=S.projects.find(x=>x.id==+m.querySelector('#up_p').value);m.querySelector('#uc').textContent=(pp?pp.num:'')+'-'+s+'.'+t+'-(الرقم التسلسلي بيتحدد تلقائي بعد الحفظ)'};
+ m.querySelector('#us').onchange=f;m.querySelector('#ut').onchange=g;m.querySelector('#up_p').onchange=g;f();
  m.querySelector('#no').onclick=()=>m.remove();
- m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();if(!title){m.querySelector('#ui').focus();return}m.querySelector('#ok').disabled=true;m.querySelector('#ok').textContent='جاري الرفع...';
-  const file=m.querySelector('#uf').files[0]||m.querySelector('#uc2').files[0];
-  try{const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
-  let warn='';if(file){try{await api.attach(n.id,file)}catch(e){warn='تم إنشاء المستند لكن الملف ما اترفعش: '+e.message}}
-  await loadPage();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render();if(warn)alert(warn)}catch(e){m.querySelector('#ok').disabled=false;m.querySelector('#ok').textContent='حفظ';alert(e.message)}}}
+ m.querySelector('#ok').onclick=async()=>{const title=m.querySelector('#ui').value.trim();const file=m.querySelector('#uf').files[0]||m.querySelector('#uc2').files[0];
+  if(!title){m.querySelector('#ui').focus();return}if(!file){alert('لازم تختار الملف. مفيش مستند بيتسجل من غير ملف.');return}
+  const pj0=+m.querySelector('#up_p').value;if(!pj0){alert('اختار المشروع');return}
+  const b=m.querySelector('#ok');b.disabled=true;b.textContent='جاري الرفع...';let id=null;
+  try{const n=await api.add({proj:pj0,sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:+(file.size/1048576).toFixed(1)||0.1},S.user);id=n.id;
+   const d=await api.attach(id,file);
+   S.proj=(S.proj==='all')?'all':pj0;localStorage.setItem('dcc_proj',String(S.proj));await loadPage();S.sec=d.sec;S.flt='all';S.tab='all';S.sel=d.id;m.remove();render()}
+  catch(e){if(id!=null)await api.uploadAbort(id);b.disabled=false;b.textContent='حفظ';alert('الرفع فشل ومفيش مستند اتسجل. '+(e.message||''))}}}
 function newVersion(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>رفع نسخة جديدة</h3><label>سبب النسخة الجديدة (إجباري، مثال: تعديل بند الكميات)</label><input id="vn"><label>الملف (PDF أو صورة أو Word أو Excel)</label><input type="file" id="vf" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"><label>أو التقط صورة بالكاميرا</label><input type="file" id="vc" accept="image/*" capture="environment"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">رفع</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{const b=m.querySelector('#ok');b.disabled=true;b.textContent='جاري الرفع...';const file=m.querySelector('#vf').files[0]||m.querySelector('#vc').files[0];
   const why=m.querySelector('#vn').value.trim();if(why.length<3){b.disabled=false;b.textContent='رفع';m.querySelector('#vn').focus();alert('اكتب سبب النسخة الجديدة (3 حروف على الأقل)');return}
   try{let n=await api.newVersion(d.id,why);Object.assign(d,n);
-   if(file){try{n=await api.attach(d.id,file);Object.assign(d,n)}catch(e){alert('النسخة اتعملت لكن الملف ما اترفعش: '+e.message)}}
+   if(!file){await api.uploadAbort(d.id);const L2=await api.list();const fresh=L2.find(x=>x.id==d.id);if(fresh)Object.assign(d,fresh);b.disabled=false;b.textContent='رفع';alert('لازم تختار الملف. النسخة اتلغت.');return}
+   try{n=await api.attach(d.id,file);Object.assign(d,n)}catch(e){await api.uploadAbort(d.id);const fresh=(await api.list()).find(x=>x.id==d.id);if(fresh)Object.assign(d,fresh);b.disabled=false;b.textContent='رفع';alert('الرفع فشل والنسخة اتلغت. '+e.message);render();return}
    m.remove();render()}catch(e){b.disabled=false;b.textContent='رفع';alert(e.message)}}}
 function shareModal(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal('');const draw=()=>{const ex=(d.shares||[]).map(x=>`<div class="lg" style="align-items:center"><span style="flex:1"><b>${esc(x.name||x.code)}</b> <span class="code">${esc(x.code)}</span> — ${LVN[x.level]}<div style="color:var(--mu);font-size:11px">شاركه: ${esc(x.by)} · ${x.exp?'ينتهي '+fmt(x.exp):'بدون انتهاء'}</div></span>${(lv(d)>=5||x.by_code==S.user.code)?`<button class="btn" data-rv="${x.id}">إلغاء</button>`:''}</div>`).join('');
@@ -290,7 +307,7 @@ function loadScript(u){return new Promise((ok,no)=>{const e=document.createEleme
 async function reportsView(){let key='exp30';await allDocs();
  const m=modal('');const draw=()=>{const r=REPS[key][1]();
   m.querySelector('.box').innerHTML=`<h3>التقارير</h3><div class="rp-bar"><select id="rk">${Object.entries(REPS).map(([k,v])=>`<option value="${k}" ${k==key?'selected':''}>${v[0]}</option>`).join('')}</select></div>
-  <div id="rp"><h4 style="margin:8px 0">${REPS[key][0]} — مشروع ${PROJ}</h4><div style="color:var(--mu);font-size:12px;margin-bottom:6px">${fmt(NOW)} · ${r.rows.length} صف</div>
+  <div id="rp"><h4 style="margin:8px 0">${REPS[key][0]} — ${S.proj==='all'?'كل المشاريع':'مشروع '+esc((curProj()||{}).num||'')}</h4><div style="color:var(--mu);font-size:12px;margin-bottom:6px">${fmt(NOW)} · ${r.rows.length} صف</div>
   <div style="overflow:auto;max-height:50vh"><table class="rp-t"><thead><tr>${r.cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${r.rows.length?r.rows.map(x=>`<tr>${x.map(c=>`<td>${esc(String(c??''))}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${r.cols.length}" style="text-align:center;color:var(--mu)">مفيش بيانات</td></tr>`}</tbody></table></div></div>
   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="rxl"><i class="fa-solid fa-file-excel"></i> تصدير Excel</button><button class="btn" id="rpd"><i class="fa-solid fa-file-pdf"></i> PDF / طباعة</button><button class="btn" id="rc">إغلاق</button></div>`;
   m.querySelector('#rk').onchange=e=>{key=e.target.value;draw()};m.querySelector('#rc').onclick=()=>m.remove();
@@ -342,31 +359,82 @@ function timoDraw(){const p=document.getElementById('timop');if(!p)return;const 
   catch(e){timoHist[timoHist.length-1].t=e.message}timoDraw()};
  p.querySelector('#tsd').onclick=send;inp.onkeydown=e=>{if(e.key=='Enter')send()};
  const mic=p.querySelector('#tmic');if(mic)mic.onclick=()=>{try{const r=new SR();r.lang='ar-EG';r.interimResults=false;r.onresult=e=>{inp.value=e.results[0][0].transcript;timoSpeak=true};r.onerror=()=>{toast('الميكروفون مش متاح أو الإذن مرفوض')};r.onend=()=>{mic.style.color=''};mic.style.color='#c8102e';r.start()}catch(e){toast('الميكروفون مش متاح على المتصفح ده')}}}
+
+const KINDN={private:'خاص',gov:'حكومي'};
+function projectsView(){const mgr=S.user.role=='manager';
+ const m=modal('');const draw=()=>{m.querySelector('.box').innerHTML=`<h3>المشاريع</h3>${mgr?'<button class="btn p" id="pn" style="width:100%;margin-bottom:8px"><i class="fa-solid fa-plus"></i> مشروع جديد</button>':''}
+ <table class="rp-t"><thead><tr><th>الرقم</th><th>الاسم</th><th>الحالة</th><th>المستندات</th></tr></thead><tbody>${S.projects.map(p=>`<tr data-p="${p.id}" style="cursor:pointer"><td><b>${esc(p.num)}</b></td><td>${esc(p.name)||'<span style="color:var(--mu)">بدون اسم</span>'}</td><td>${p.status=='active'?'شغال':'متسلّم'}</td><td>${p.docs}</td></tr>`).join('')}</tbody></table><div style="margin-top:10px"><button class="btn" id="pcl">إغلاق</button></div>`;
+  m.querySelector('#pcl').onclick=()=>m.remove();const pn=m.querySelector('#pn');if(pn)pn.onclick=()=>{m.remove();newProjectView()};
+  m.querySelectorAll('[data-p]').forEach(r=>r.onclick=()=>{m.remove();projectDetail(+r.dataset.p)})};draw()}
+function projectDetail(id){const p=S.projects.find(x=>x.id==id);if(!p)return;const mgr=S.user.role=='manager';
+ const ty=(p.types||[]).map(t=>esc(t.t)+((t.s||[]).length?' ('+t.s.map(esc).join('، ')+')':'')).join(' · ')||'—';
+ const m=modal(`<h3>مشروع ${esc(p.num)}</h3>${mgr?`<label>اسم المشروع</label><input id="e_n" value="${esc(p.name)}"><label>العميل / المالك</label><input id="e_c" value="${esc(p.client||'')}"><div class="seg"><button data-k="private" class="${p.kind=='private'?'on':''}">خاص</button><button data-k="gov" class="${p.kind=='gov'?'on':''}">حكومي</button></div><label>الموقع</label><input id="e_l" value="${esc(p.loc||'')}"><label>تاريخ البداية</label><input id="e_s" type="date" value="${p.start||''}"><label>تاريخ التسليم</label><input id="e_d" type="date" value="${p.due||''}"><label>قيمة العقد (${esc(p.cur||'EGP')})</label><input id="e_v" type="password" inputmode="decimal" autocomplete="off" value="${p.value??''}"><label>وصف مختصر</label><input id="e_t" value="${esc(p.descr||'')}"><label>الحالة</label><select id="e_st"><option value="active" ${p.status=='active'?'selected':''}>شغال</option><option value="delivered" ${p.status=='delivered'?'selected':''}>متسلّم</option></select>`:`<div style="margin:6px 0">${esc(p.name)||'بدون اسم'}</div><div>الحالة: ${p.status=='active'?'شغال':'متسلّم'}</div>${p.start?`<div>البداية: ${fmt(p.start)}</div>`:''}${p.due?`<div>التسليم: ${fmt(p.due)}</div>`:''}`}
+ <label>النوع</label><div style="font-size:13px">${ty}</div><div style="margin-top:6px;color:var(--mu)">عدد المستندات: ${p.docs}</div><div id="e_e" style="color:#c00;min-height:18px"></div>
+ <div style="display:flex;gap:8px;margin-top:8px"><button class="btn p" id="e_o" style="flex:1">فتح مستنداته</button>${mgr?'<button class="btn" id="e_sv">حفظ</button>':''}<button class="btn" id="e_x">إغلاق</button></div>`);
+ let kind=p.kind||null;m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;m.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('on',x==b))});
+ m.querySelector('#e_x').onclick=()=>m.remove();
+ m.querySelector('#e_o').onclick=()=>{m.remove();S.proj=p.id;localStorage.setItem('dcc_proj',String(p.id));S.sel=null;S.page=0;S.flt='all';S.tab='all';S.q='';loadPage().then(render)};
+ const sv=m.querySelector('#e_sv');if(sv)sv.onclick=async()=>{const g=i=>m.querySelector(i).value;try{await api.projectUpdate(p.id,{name:g('#e_n'),client:g('#e_c'),kind,loc:g('#e_l'),start:g('#e_s'),due:g('#e_d'),value:g('#e_v'),descr:g('#e_t'),status:g('#e_st')});await loadProjects();m.remove();render();toast('اتحفظ')}catch(e){m.querySelector('#e_e').textContent=e.message}}}
+function newProjectView(){
+ let sel=[];let open=null;let kind='private';let adding=false;
+ const m=modal('');m.classList.add('np');
+ const has=n=>sel.find(x=>x.t==n);
+ const chips=()=>sel.flatMap(x=>[`<span class="pill on">${esc(x.t)}</span>`,...x.s.map(z=>`<span class="pill">${esc(z)}</span>`)]).join('')||'<span style="color:var(--mu)">اختار نوع أو أكتر</span>';
+ let ddOpen=false;
+ const draw=(keep)=>{const v=keep||{};const g=k=>v[k]??'';
+  m.querySelector('.box').innerHTML=`<h3 style="display:flex;justify-content:space-between"><span>مشروع جديد</span><span id="npx" style="cursor:pointer">✕</span></h3>
+ <label>رقم المشروع <span style="color:var(--red)">*</span></label><input id="n_num" dir="ltr" value="${esc(g('num'))}" placeholder="مثال: 4102">
+ <label>اسم المشروع <span style="color:var(--red)">*</span></label><input id="n_name" value="${esc(g('name'))}">
+ <label>نوع المشروع</label><div class="tsel" id="tsel"><div class="chips">${chips()}</div><span>${ddOpen?'▴':'▾'}</span></div>
+ ${ddOpen?`<div class="tdd">${S.ptypes.map(t=>{const subs=t.subs||[];const on=has(t.name);const op=open==t.name;
+   if(!subs.length)return `<div class="ti2 ${on?'on':''}" data-m="${esc(t.name)}"><span class="cbx ${on?'on':''}">${on?'✓':''}</span>${esc(t.name)}</div>`;
+   return `<div class="ti2 hd2 ${op?'op':''}" data-h="${esc(t.name)}">${esc(t.name)}<span>${op?'▾':'‹'}</span></div>${op?subs.map(z=>{const c=on&&on.s.includes(z);return `<div class="ti2 sb" data-sm="${esc(t.name)}" data-sv="${esc(z)}"><span class="cbx ${c?'on':''}">${c?'✓':''}</span>${esc(z)}</div>`}).join(''):''}`}).join('')}
+   ${adding?`<div class="ti2"><input id="n_nt" placeholder="اسم النوع الجديد" style="flex:1"><button class="btn p" id="n_ntok">إضافة</button></div>`:`<div class="ti2 add" id="n_add">+ نوع جديد</div>`}</div><div class="hint" style="border:0;padding:6px 0">الأنواع الفرعية: اختار واحد أو أكتر. المختار بيظهر في الحقل فوق.</div>`:''}
+ <label>العميل / المالك</label><input id="n_cl" value="${esc(g('client'))}" placeholder="اسم الجهة"><div class="seg"><button data-k="private" class="${kind=='private'?'on':''}">خاص</button><button data-k="gov" class="${kind=='gov'?'on':''}">حكومي</button></div>
+ <label>الموقع</label><input id="n_loc" value="${esc(g('loc'))}" placeholder="المدينة / الموقع">
+ <div style="display:flex;gap:8px"><div style="flex:1"><label>تاريخ البداية <span style="color:var(--red)">*</span></label><input id="n_s" type="date" value="${esc(g('start'))}"></div><div style="flex:1"><label>تاريخ التسليم</label><input id="n_d" type="date" value="${esc(g('due'))}"></div></div>
+ <label>قيمة العقد</label><div style="display:flex;gap:8px"><input id="n_v" type="password" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(g('value'))}"><input value="جنيه مصري" disabled style="max-width:120px"></div>
+ <label>وصف مختصر</label><textarea id="n_t" rows="3" style="width:100%;font:inherit;font-size:16px;border:1px solid var(--bd);border-radius:3px;padding:8px">${esc(g('descr'))}</textarea>
+ <div style="color:var(--mu);font-size:12px;margin-top:6px">الحالة: شغال (تتغير لـ«متسلّم» من شاشة المشروع).</div><div id="n_e" style="color:#c00;min-height:18px"></div>
+ <div style="display:flex;gap:8px;margin-top:6px"><button class="btn p" id="n_ok" style="flex:1">حفظ المشروع</button><button class="btn" id="n_no">إلغاء</button></div>`;
+  const q=i=>m.querySelector(i);const snap=()=>({num:q('#n_num').value,name:q('#n_name').value,client:q('#n_cl').value,loc:q('#n_loc').value,start:q('#n_s').value,due:q('#n_d').value,value:q('#n_v').value,descr:q('#n_t').value});
+  q('#npx').onclick=q('#n_no').onclick=()=>m.remove();
+  q('#tsel').onclick=()=>{ddOpen=!ddOpen;draw(snap())};
+  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;m.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('on',x==b))});
+  m.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{open=open==e.dataset.h?null:e.dataset.h;draw(snap())});
+  m.querySelectorAll('[data-m]').forEach(e=>e.onclick=()=>{const n=e.dataset.m;if(has(n))sel=sel.filter(x=>x.t!=n);else sel.push({t:n,s:[]});draw(snap())});
+  m.querySelectorAll('[data-sm]').forEach(e=>e.onclick=()=>{const n=e.dataset.sm,z=e.dataset.sv;let x=has(n);if(!x){x={t:n,s:[]};sel.push(x)}if(x.s.includes(z))x.s=x.s.filter(y=>y!=z);else x.s.push(z);if(!x.s.length)sel=sel.filter(y=>y!=x);draw(snap())});
+  const ad=q('#n_add');if(ad)ad.onclick=()=>{adding=true;draw(snap());setTimeout(()=>{const i=m.querySelector('#n_nt');i&&i.focus()},0)};
+  const ao=q('#n_ntok');if(ao)ao.onclick=async()=>{const nm=q('#n_nt').value.trim();try{await api.ptypeAdd(nm);await loadProjects();sel.push({t:nm,s:[]});adding=false;draw(snap())}catch(e){q('#n_e').textContent=e.message}};
+  q('#n_ok').onclick=async()=>{const o=snap();const e=q('#n_e');if(!o.num.trim()){e.textContent='رقم المشروع مطلوب';return}if(!o.name.trim()){e.textContent='اسم المشروع مطلوب';return}if(!o.start){e.textContent='تاريخ البداية مطلوب';return}
+   const b=q('#n_ok');b.disabled=true;try{const r=await api.projectCreate({...o,kind,types:sel});await loadProjects();S.proj=r.id;localStorage.setItem('dcc_proj',String(r.id));await loadPage();m.remove();render();toast('المشروع اتحفظ')}catch(err){b.disabled=false;e.textContent=err.message}}};
+ draw()}
 function importView(){const u=S.user;
  const m=modal(`<h3>استيراد مستندات</h3>
  <div class="sec">1) من ملف Excel (السجل القديم)</div>
- <p style="color:var(--mu);font-size:12px;margin:4px 0">الأعمدة: القسم (رقم 1-9) · النوع (رقم) · العنوان · تاريخ الانتهاء (اختياري، 2027-01-31). ${u.role=='admin'?'هتستورد لقسمك بس.':''}</p>
+ <p style="color:var(--mu);font-size:12px;margin:4px 0">الأعمدة: القسم (رقم 1-9) · النوع (رقم) · العنوان · تاريخ الانتهاء (اختياري) · اسم الملف (إجباري). لازم تختار الملفات نفسها، والصف اللي ملفه مش موجود ما بيتسجلش. ${u.role=='admin'?'هتستورد لقسمك بس.':''}</p>
  <button class="btn" id="tpl"><i class="fa-solid fa-download"></i> تنزيل نموذج Excel</button>
- <input type="file" id="xf" accept=".xlsx,.xls,.csv" style="margin-top:8px"><div id="xp"></div>
+ <label>ملف Excel</label><input type="file" id="xf" accept=".xlsx,.xls,.csv"><label>الملفات (PDF أو صور أو Word أو Excel)</label><input type="file" id="xfiles" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" multiple><div id="xp"></div>
  <div class="sec" style="margin-top:14px">2) ملفات PDF أو صور (عدة ملفات مرة واحدة)</div>
- <label>القسم</label><select id="ps">${SECS.filter(s=>u.role=='manager'||s[0]==u.sec).map(s=>`<option value="${s[0]}">${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="pt"></select>
+ <label>المشروع</label><select id="ip">${S.projects.filter(p=>p.status=='active').map(p=>`<option value="${p.id}" ${p.id==S.proj?'selected':''}>${esc(p.num)}${p.name?' — '+esc(p.name):''}</option>`).join('')}</select><label>القسم</label><select id="ps">${SECS.filter(s=>u.role=='manager'||s[0]==u.sec).map(s=>`<option value="${s[0]}">${s[0]} — ${s[1]}</option>`).join('')}</select><label>النوع</label><select id="pt"></select>
  <input type="file" id="pf" accept=".pdf,image/*" multiple style="margin-top:8px"><div id="pp"></div>
  <div style="margin-top:12px"><button class="btn" id="rc">إغلاق</button></div>`);
  const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#ps').value);m.querySelector('#pt').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('')};m.querySelector('#ps').onchange=f;f();
  m.querySelector('#rc').onclick=()=>m.remove();
  const xl=async()=>{if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js')};
- m.querySelector('#tpl').onclick=async()=>{try{await xl();const ws=XLSX.utils.aoa_to_sheet([['القسم','النوع','العنوان','تاريخ الانتهاء'],[1,1,'عقد مثال — اسم المشروع','2027-01-31'],[3,2,'محضر اجتماع العميل — 12 نوفمبر','']]);ws['!cols']=[{wch:8},{wch:8},{wch:50},{wch:16}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'استيراد');XLSX.writeFile(wb,'BGC-DCC-import-template.xlsx')}catch(e){alert(e.message)}};
+ m.querySelector('#tpl').onclick=async()=>{try{await xl();const ws=XLSX.utils.aoa_to_sheet([['القسم','النوع','العنوان','تاريخ الانتهاء','اسم الملف'],[1,1,'عقد مثال — اسم المشروع','2027-01-31','contract1.pdf'],[3,2,'محضر اجتماع العميل — 12 نوفمبر','','meeting12.pdf']]);ws['!cols']=[{wch:8},{wch:8},{wch:50},{wch:16}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'استيراد');XLSX.writeFile(wb,'BGC-DCC-import-template.xlsx')}catch(e){alert(e.message)}};
  const dstr=v=>{if(v==null||v==='')return null;if(typeof v=='number'){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}const t=String(v).trim();return/^\d{4}-\d{2}-\d{2}$/.test(t)?t:null};
  m.querySelector('#xf').onchange=async e=>{const file=e.target.files[0];if(!file)return;const box=m.querySelector('#xp');box.textContent='جاري القراءة...';
   try{await xl();const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}).slice(1).filter(r=>r.some(c=>c!==''));
    const ok=[],bad=[];rows.forEach((r,i)=>{const sec=+r[0],typ=+r[1],title=String(r[2]||'').trim();const S0=SECS.find(x=>x[0]==sec);
-    if(!S0||!(typ>=1&&typ<=S0[3].length)||!title)bad.push(i+2);else if(u.role=='admin'&&sec!=u.sec)bad.push(i+2);else ok.push({sec,typ,title,exp:dstr(r[3])})});
-   box.innerHTML=`<p>معاينة: <b>${ok.length}</b> صف صالح${bad.length?` · ${bad.length} صف فيه مشكلة (صفوف: ${bad.slice(0,15).join('، ')}) هيتجاهلوا`:''}</p><div style="max-height:150px;overflow:auto"><table class="rp-t">${ok.slice(0,8).map(o=>`<tr><td>${o.sec}.${o.typ}</td><td>${esc(o.title)}</td><td>${o.exp||''}</td></tr>`).join('')}</table></div><button class="btn p" id="go" ${ok.length?'':'disabled'} style="margin-top:6px">استيراد ${ok.length} مستند</button><div id="pg"></div>`;
-   box.querySelector('#go').onclick=async()=>{const go=box.querySelector('#go');go.disabled=true;let n=0,fail=0;for(const o of ok){try{await api.add({...o,size:0.1},S.user);n++}catch(err){fail++}box.querySelector('#pg').textContent=`تم ${n} / ${ok.length}${fail?' · فشل '+fail:''}`}
+    if(!S0||!(typ>=1&&typ<=S0[3].length)||!title)bad.push(i+2);else if(u.role=='admin'&&sec!=u.sec)bad.push(i+2);else ok.push({sec,typ,title,exp:dstr(r[3]),fname:String(r[4]||'').trim()})});
+   const fmap={};[...m.querySelector('#xfiles').files].forEach(f=>fmap[f.name.toLowerCase()]=f);ok.forEach(o=>{o.file=fmap[o.fname.toLowerCase()]||null});const nofl=ok.filter(o=>!o.file);const ok2=ok.filter(o=>o.file);
+   box.innerHTML=`<p>معاينة: <b>${ok2.length}</b> صف جاهز (ليه ملف)${nofl.length?` · ${nofl.length} صف بلا ملف مطابق هيتجاهلوا (مفيش مستند من غير ملف)`:''}${bad.length?` · ${bad.length} صف فيه مشكلة (صفوف: ${bad.slice(0,15).join('، ')}) هيتجاهلوا`:''}</p><div style="max-height:150px;overflow:auto"><table class="rp-t">${ok.slice(0,8).map(o=>`<tr><td>${o.sec}.${o.typ}</td><td>${esc(o.title)}</td><td>${o.exp||''}</td></tr>`).join('')}</table></div><label>المشروع</label><select id="xpj">${S.projects.filter(p=>p.status=='active').map(p=>`<option value="${p.id}" ${p.id==S.proj?'selected':''}>${esc(p.num)}${p.name?' — '+esc(p.name):''}</option>`).join('')}</select><button class="btn p" id="go" ${ok2.length?'':'disabled'} style="margin-top:6px">استيراد ${ok2.length} مستند</button><div id="pg"></div>`;
+   box.querySelector('#go').onclick=async()=>{const go=box.querySelector('#go');go.disabled=true;let n=0,fail=0;const xp1=+box.querySelector('#xpj').value;for(const o of ok2){let did=null;try{const d=await api.add({sec:o.sec,typ:o.typ,title:o.title,exp:o.exp,proj:xp1,size:+(o.file.size/1048576).toFixed(1)||0.1},S.user);did=d.id;await api.attach(did,o.file);n++}catch(err){fail++;if(did!=null)await api.uploadAbort(did)}box.querySelector('#pg').textContent=`تم ${n} / ${ok2.length}${fail?' · فشل '+fail:''}`}
     await loadPage();render();box.querySelector('#pg').textContent=`خلص: اتضاف ${n} مستند${fail?' وفشل '+fail:''}.`}
   }catch(err){box.textContent='تعذر قراءة الملف: '+err.message}};
- m.querySelector('#pf').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;const box=m.querySelector('#pp');const sec=+m.querySelector('#ps').value,typ=+m.querySelector('#pt').value;let n=0,fail=0;
-  for(const file of files){box.textContent=`جاري الرفع ${n+fail+1} / ${files.length}...`;try{const d=await api.add({sec,typ,title:file.name.replace(/\.[^.]+$/,'').slice(0,150),exp:null,size:+(file.size/1048576).toFixed(1)||0.1},S.user);await api.attach(d.id,file);n++}catch(err){fail++}}
+ m.querySelector('#pf').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;const box=m.querySelector('#pp');const sec=+m.querySelector('#ps').value,typ=+m.querySelector('#pt').value;const pj1=+m.querySelector('#ip').value;let n=0,fail=0;
+  for(const file of files){box.textContent=`جاري الرفع ${n+fail+1} / ${files.length}...`;{let did=null;try{const d=await api.add({proj:pj1,sec,typ,title:file.name.replace(/\.[^.]+$/,'').slice(0,150),exp:null,size:+(file.size/1048576).toFixed(1)||0.1},S.user);did=d.id;await api.attach(did,file);n++}catch(err){fail++;if(did!=null)await api.uploadAbort(did)}}}
   await loadPage();S.sec=sec;S.flt='all';S.tab='all';render();box.textContent=`خلص: اترفع ${n} ملف${fail?' وفشل '+fail:''}.`}}
 async function auditView(){const m=modal('<h3>سجل الحركات</h3><div id="ab">جاري التحميل...</div>');
  try{const a=await api.audit();const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;margin:6px 0 8px;flex-wrap:wrap';bar.innerHTML='<button class="btn" id="av2"><i class="fa-solid fa-shield-halved"></i> فحص السلسلة</button><button class="btn" id="ae"><i class="fa-solid fa-download"></i> تنزيل نسخة CSV</button>';m.querySelector('.box').insertBefore(bar,m.querySelector('#ab'));
