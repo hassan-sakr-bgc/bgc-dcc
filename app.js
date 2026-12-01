@@ -268,7 +268,9 @@ function bind(){
  $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){alert(err.message)}b.textContent='تحقق'});
  $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
-  const w=window.open('','_blank');try{const url=await stampedCopy(d,n);if(w)w.location.href=url;else location.href=url}catch(err){if(w)w.close();alert('تعذر تجهيز نسخة العرض/الطباعة: '+(err.message||''))}});
+  const w=window.open('','_blank');
+  try{const url=await stampedCopy(d,n);if(w)w.location.href=url;else location.href=url}
+  catch(err){try{const r=await api.fileUrl(d.id,n,lv(d)>=2?'download':'view');if(w)w.location.href=r.url;else location.href=r.url;toast('اتفتح الملف الأصلي — تعذر تجهيز النسخة المختومة')}catch(e2){if(w)w.close();alert('تعذر فتح الملف')}}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
  const af=document.getElementById('af'),afi=document.getElementById('afi');if(af){af.onclick=()=>afi.click();afi.onchange=async()=>{const f=afi.files[0];if(!f)return;af.disabled=true;af.textContent='جاري الرفع...';try{await attachDup(S.sel,f);await loadPage();render();toast('الملف اترفع واتحفظت بصمته')}catch(e){af.disabled=false;af.textContent='أرفق الملف';alert(e&&e.canceled?'اتلغى الرفع.':'فشل رفع الملف: '+(e.message||''))}}}const ix=document.getElementById('ix');if(ix)ix.onclick=()=>ocrIndex(S.sel);const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;const em=document.getElementById('em');if(em)em.onclick=editMetaModal;
