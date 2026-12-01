@@ -231,7 +231,7 @@ function render(){
  </div>
  ${sel?previewHtml(sel):''}</div>${sel||S.side||S.user.role=='employee'?'':'<button class="fab" id="fab"><i class="fa-solid fa-plus"></i> رفع مستند</button>'}`;
  bind();}
-function canApprove(d){return !!(S.user&&S.user.role=='admin'&&d&&d.owner_code&&S.user.code==d.owner_code&&!noFile(d))}
+function canApprove(d){return !!(S.user&&S.user.role=='admin'&&d&&d.owner&&S.user.name==d.owner&&lv(d)>=5&&!noFile(d))}
 function stBadge(d){if(mkExp(d))return `<span class="st exp">ينتهي ${fmt(d.exp)}</span>`;if(d.exp&&days(d.exp)<0)return '<span class="st exp">منتهي</span>';return `<span class="st ${d.status}">${ST[d.status]}</span>`}
 function previewHtml(d){
  const ce=canEdit(d),L=lv(d),sec=SECS.find(s=>s[0]==d.sec);
