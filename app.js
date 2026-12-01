@@ -355,7 +355,7 @@ function timoFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(
 function timoDraw(){const p=document.getElementById('timop');if(!p)return;const d=timoDoc?S.docs.find(x=>x.id==timoDoc):null;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  p.innerHTML=`<div class="th"><b><i class="fa-solid fa-robot"></i> تيمو<span class="aip">AI</span></b><span style="flex:1"></span><button class="ic" id="tsp" title="قراءة الردود بصوت" style="${timoSpeak?'':'opacity:.5'}"><i class="fa-solid fa-volume-high"></i></button><button class="ic" id="tx"><i class="fa-solid fa-xmark"></i></button></div>
- <div class="tb" id="tb">${timoHist.length?'':'<div class="tn">أنا تيمو، مساعد الأرشيف. اسألني عن مستنداتك، اللي قرب ينتهي، أو الطلبات الناقصة.<br><small>بشوف بس المستندات اللي ليك صلاحية عليها، ومبنفذش أي حاجة لوحدي. نص المستند بيتبعت بس لما تسألني عن مستند محدد.</small></div>'}${timoHist.map(m=>`<div class="tm ${m.r}">${timoFmt(m.t)}</div>`).join('')}</div>
+ <div class="tb" id="tb">${timoHist.length?'':'<div class="tn">انا timo المساعد الذكي - إستفسارك عن إيه ؟</div>'}${timoHist.map(m=>`<div class="tm ${m.r}">${timoFmt(m.t)}</div>`).join('')}</div>
  ${d?`<div class="tc">عن المستند: <b>${codeOf(d)}</b> <a id="tnd">✕</a></div>`:''}
  <div class="ti"><input id="tin" placeholder="اكتب سؤالك..." enterkeyhint="send">${SR?'<button class="ic" id="tmic" title="اتكلم"><i class="fa-solid fa-microphone"></i></button>':''}<button class="btn p" id="tsd"><i class="fa-solid fa-paper-plane"></i></button></div>`;
  const tb=p.querySelector('#tb');tb.scrollTop=tb.scrollHeight;
