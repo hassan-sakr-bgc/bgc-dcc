@@ -10,7 +10,7 @@ const SECS=[
  [7,'الخطابات والمذكرات','fa-envelope',['خطاب للعملاء','خطاب من العملاء','خطاب لمكتب BGC','خطاب من مكتب BGC','خطاب انضباط صادر','خطاب انضباط وارد','خطاب للموردين','خطاب من الموردين','خطاب لمقاولي الباطن','خطاب من مقاولي الباطن','مذكرة واردة','مذكرة صادرة','أخرى']],
  [8,'الإدارة','fa-building',['سياسة BGC','بيانات العاملين','كشف الحضور','العقود','إجازات الموظفين','ضمانات الموظفين','اللوائح العامة']],
  [9,'إدارة الأصول','fa-boxes-stacked',['مباني','سيارات','أثاث','منقولات','عدد وأدوات','أجهزة IT','نسخ مستندات']]];
-const ST={draft:'مسودة',review:'قيد الاعتماد',approved:'معتمد'};
+const ST={draft:'مسودة',review:'قيد الاعتماد',approved:'معتمد',archived:'مؤرشف'};
 const ROLES={manager:'مدير الأرشيف',admin:'أدمن القسم',employee:'موظف'};
 const NOW=new Date('2026-11-30T12:00:00');
 const D=s=>new Date(s+'T12:00:00');
@@ -141,7 +141,8 @@ function render(){
  const sec=SECS.find(s=>s[0]==S.sec);
  const cnt=n=>V.filter(d=>d.sec==n).length;
  let L=V.filter(d=>d.sec==S.sec);
- if(S.flt=='all'){}else{L=V;if(S.flt=='week')L=L.filter(d=>days(d.date)>=-7);if(S.flt=='pending')L=L.filter(d=>d.status=='review');if(S.flt=='nofile')L=L.filter(noFile);if(S.flt=='soon')L=L.filter(mkExp);if(S.flt=='expired')L=L.filter(d=>d.exp&&days(d.exp)<0)}
+ if(S.flt=='all'){}else{L=V;if(S.flt=='week')L=L.filter(d=>days(d.date)>=-7);if(S.flt=='pending')L=L.filter(d=>d.status=='review');if(S.flt=='nofile')L=L.filter(noFile);if(S.flt=='soon')L=L.filter(mkExp);if(S.flt=='expired')L=L.filter(d=>d.exp&&days(d.exp)<0);if(S.flt=='archived')L=L.filter(d=>d.status=='archived')}
+ if(S.flt!='archived'&&!S.q)L=L.filter(d=>d.status!='archived');
  if(S.flt=='all'&&S.tab!='all')L=L.filter(d=>d.typ==S.tab);
  if(S.q){const q=S.q.toLowerCase();L=V.filter(d=>codeOf(d).toLowerCase().includes(q)||d.title.toLowerCase().includes(q)||(S.qids||[]).includes(d.id))}
  const tabsDef=sec[3].map((t,i)=>[i+1,t]);
@@ -163,7 +164,7 @@ function render(){
   <div class="hd" style="display:none"></div>
   <h6>المجلدات — مشروع ${PROJ} · ${ROLES[u.role]}</h6>
   ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
-  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',V.filter(noFile).length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
+  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',V.filter(noFile).length)}${fl('archived','مؤرشف',V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
   ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="reports"><i class="fa-solid fa-file-lines"></i>التقارير</div><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
   <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
  </div>
@@ -188,7 +189,7 @@ function previewHtml(d){
  <div><span class="code">${codeOf(d)}</span> · ${esc(sec[1])} / ${esc(sec[3][d.typ-1])}</div>
  <div style="color:var(--mu);margin-top:6px">المالك: ${esc(d.owner)} · ${fmt(d.date)} · ${d.size} MB</div>
  ${noFile(d)?`<div class="alert">المستند ده مفيهوش ملف مرفوع. مينفعش يتعتمد قبل ما الملف يترفع.${L>=4?'<br><button class="btn p" id="af" style="margin-top:6px"><i class="fa-solid fa-paperclip"></i> أرفق الملف</button><input type="file" id="afi" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" style="display:none">':''}</div>`:''}
- <div class="seg">${['approved','review','draft'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${(k=='approved'?L>=5&&!noFile(d):L>=3)?'':'disabled'}>${ST[k]}</button>`).join('')}</div>
+ <div class="seg">${['approved','review','draft','archived'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${(k=='approved'?L>=5&&!noFile(d):L>=3)?'':'disabled'}>${ST[k]}</button>`).join('')}</div>
  ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
  ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
  <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
