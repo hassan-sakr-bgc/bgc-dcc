@@ -68,7 +68,7 @@ const demo={
  async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
- async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
+ async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async listPage(sec,flt,tlo,thi,off,lim){const a=this.load().filter(d=>flt=='archived'?d.status=='archived':true);return{rows:a.slice(off,off+lim),total:a.length}},async counts(){return{secs:{},all:0,pending:0,archived:0,soon:0,expired:0,nofile:0,openreqs:0}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
  async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
@@ -89,6 +89,8 @@ const sb=CFG.supabaseUrl?{
  async reqDone(id){return this.rpc('req_done',{p_token:this.tok(),p_id:id})},
  async ocrPages(id,n,pages,total,done,status){return this.rpc('ocr_pages',{p_token:this.tok(),p_id:id,p_n:n,p_pages:pages,p_total:total,p_done:done==null?null:done,p_status:status||null})},
  async ocrState(id){return this.rpc('ocr_state',{p_token:this.tok(),p_id:id})},
+ async listPage(sec,flt,tlo,thi,off,lim){return this.rpc('list_page',{p_token:this.tok(),p_sec:sec==null?null:sec,p_flt:flt||null,p_tlo:tlo==null?null:tlo,p_thi:thi==null?null:thi,p_offset:off||0,p_limit:lim||50})},
+ async counts(){return this.rpc('counts',{p_token:this.tok()})},
  async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q})},
  async changePw(o,n){return this.rpc('change_pw',{p_token:this.tok(),p_old:o,p_new:n})},
  async timo(q,docId,history){return(await this.fn2('dcc-timo',{q,doc_id:docId||null,history})).answer},
@@ -114,7 +116,12 @@ const api=sb||demo;
 window.DCC_API=api;
 
 /* ---------- app ---------- */
-let S={reqs:[],user:null,docs:[],sec:1,tab:'all',flt:'all',q:'',sel:null,side:false};
+let S={reqs:[],user:null,docs:[],sec:1,tab:'all',flt:'all',q:'',sel:null,side:false,page:0,total:0,cnt:null};
+const PAGE=50;
+function tabRange(){const t=S.tab;if(t=='all'||S.flt!='all')return[null,null];if(t=='sup')return[4,6];if(t=='sub')return[7,9];return[t,t]}
+let ALL=null;
+async function allDocs(){try{ALL=await api.list();return ALL}catch(e){return S.docs}}
+async function loadPage(){try{S.cnt=await api.counts()}catch(e){}if(S.q){S.docs=await api.list();S.total=S.docs.length;return}const tr=tabRange();try{const r=await api.listPage(S.flt=='all'?S.sec:null,S.flt,tr[0],tr[1],S.page*PAGE,PAGE);S.docs=r.rows||[];S.total=r.total||0}catch(e){S.docs=[];S.total=0}}
 const root=document.getElementById('root');
 if(CFG.stagingBanner)document.getElementById('stg').style.display='block';
 
@@ -134,22 +141,20 @@ function loginView(){
  root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الحساب</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
-async function boot(){S.side=false;S.sel=null;S.docs=await api.list();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
+async function boot(){S.side=false;S.sel=null;S.page=0;await loadPage();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
 function render(){
- const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||V.some(d=>d.sec==s[0]));
+ const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||(S.cnt?((S.cnt.secs||{})[s[0]]||0)>0:V.some(d=>d.sec==s[0])));
  if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
  const sec=SECS.find(s=>s[0]==S.sec);
- const cnt=n=>V.filter(d=>d.sec==n).length;
- let L=V.filter(d=>d.sec==S.sec);
- if(S.flt=='all'){}else{L=V;if(S.flt=='week')L=L.filter(d=>days(d.date)>=-7);if(S.flt=='pending')L=L.filter(d=>d.status=='review');if(S.flt=='nofile')L=L.filter(noFile);if(S.flt=='soon')L=L.filter(mkExp);if(S.flt=='expired')L=L.filter(d=>d.exp&&days(d.exp)<0);if(S.flt=='archived')L=L.filter(d=>d.status=='archived')}
- if(S.flt=='all'&&S.tab!='all')L=L.filter(d=>d.typ==S.tab);
+ const cnt=n=>S.cnt?((S.cnt.secs||{})[n]||0):V.filter(d=>d.sec==n).length;
+ let L=S.docs;
  if(S.q){const q=S.q.toLowerCase();L=V.filter(d=>codeOf(d).toLowerCase().includes(q)||d.title.toLowerCase().includes(q)||(S.qids||[]).includes(d.id))}
  const tabsDef=sec[3].map((t,i)=>[i+1,t]);
  const groups=S.sec==1?[['all','الكل'],[1,'العقود الرئيسية','1.1'],[2,'الملاحق','1.2'],[3,'مقترحات إضافية','1.3'],['sup','عقود الموردين','1.4-1.6'],['sub','عقود مقاولي الباطن','1.7-1.9']]:[['all','الكل'],...tabsDef.map(t=>[t[0],t[1],S.sec+'.'+t[0]])];
  const inTab=d=>S.tab=='all'||(S.tab=='sup'?d.typ>=4&&d.typ<=6:S.tab=='sub'?d.typ>=7:d.typ==S.tab);
- if(S.flt=='all'&&!S.q)L=V.filter(d=>d.sec==S.sec&&inTab(d));if(S.flt!='archived'&&!S.q)L=L.filter(d=>d.status!='archived');
- const soon=V.filter(mkExp).length,pend=V.filter(d=>d.status=='review').length;
- const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=soon+V.filter(d=>d.exp&&days(d.exp)<0).length+openReqs;
+ if(S.q)L=L.filter(d=>d.status!='archived');
+ const soon=S.cnt?S.cnt.soon:V.filter(mkExp).length,pend=S.cnt?S.cnt.pending:V.filter(d=>d.status=='review').length;
+ const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=soon+(S.cnt?S.cnt.expired:V.filter(d=>d.exp&&days(d.exp)<0).length)+openReqs;
  const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
  const fl=(k,t,n)=>`<div class="fi ${S.flt==k?'on':''}" data-f="${k}"><i class="fa-solid ${k=='all'?'fa-circle':k=='soon'?'fa-bell':k=='pending'?'fa-filter':'fa-square'}" ${k=='all'?'style="font-size:8px"':''}></i>${t}${n!=null?`<span class="n">${n}</span>`:''}</div>`;
  root.innerHTML=`
@@ -163,13 +168,13 @@ function render(){
   <div class="hd" style="display:none"></div>
   <h6>المجلدات — مشروع ${PROJ} · ${ROLES[u.role]}</h6>
   ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
-  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',V.filter(noFile).length)}${fl('archived','مؤرشف',V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
+  <h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('nofile','مستندات بلا ملف',S.cnt?S.cnt.nofile:V.filter(noFile).length)}${fl('archived','مؤرشف',S.cnt?S.cnt.archived:V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
   ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="reports"><i class="fa-solid fa-file-lines"></i>التقارير</div><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
   <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
  </div>
  <div class="main">
   <div class="bar"><button class="btn p" id="up"><i class="fa-solid fa-upload"></i> رفع مستند</button>
-   <span style="color:var(--mu)">${L.length} مستند</span></div>
+   <span style="color:var(--mu)">${S.q?L.length:(S.total||L.length)} مستند</span>${S.q?'':`<span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)"><button class="btn" id="pv" ${S.page<=0?'disabled':''}>السابق</button><span>صفحة ${S.page+1} من ${Math.max(1,Math.ceil((S.total||0)/PAGE))}</span><button class="btn" id="nx" ${((S.page+1)*PAGE>=(S.total||0))?'disabled':''}>التالي</button></span>`}</div>
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
   <div class="hint">الكود <b>${PROJ}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
   <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
@@ -203,11 +208,13 @@ function bind(){
  lo.onclick=async()=>{try{await api.logout()}catch(e){}localStorage.clear();S.user=null;loginView()};av.onclick=e=>{e.stopPropagation();const old=document.getElementById('umenu');if(old){old.remove();return}const u=S.user;const m=document.createElement('div');m.id='umenu';m.className='umenu';m.innerHTML=`<div class="nm">${esc(u.name)}</div><div class="rl">${ROLES[u.role]}${u.role=='admin'?' — '+esc((SECS.find(x=>x[0]==u.sec)||[0,''])[1]):''} · ${esc(u.code)}</div><button class="btn p" id="lgo" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> تسجيل خروج</button><button class="btn" id="cpw" style="width:100%;margin-top:6px"><i class="fa-solid fa-key"></i> تغيير كلمة السر</button>`;document.body.appendChild(m);m.querySelector('#cpw').onclick=()=>{m.remove();pwModal()};m.querySelector('#lgo').onclick=()=>{localStorage.clear();S.user=null;m.remove();loginView()};setTimeout(()=>document.addEventListener('click',function f(ev){if(!m.contains(ev.target)){m.remove()}document.removeEventListener('click',f)}),0)};
  mb.onclick=()=>{S.side=true;render()};dbg.onclick=()=>{S.side=false;render()};
  document.getElementById('timo').onclick=()=>timoOpen();bell.onclick=()=>{if(S.user.role=='employee'){S.flt='soon';S.sel=null;render()}else reqView()};
- $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;render()});
- $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;render()});
- $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;render()});
+ $('[data-s]').forEach(e=>e.onclick=()=>{S.sec=+e.dataset.s;S.flt='all';S.tab='all';S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
+ $('[data-f]').forEach(e=>e.onclick=()=>{if(e.dataset.f=='audit'){auditView();return}if(e.dataset.f=='reports'){S.side=false;render();reportsView();return}if(e.dataset.f=='import'){S.side=false;render();importView();return}if(e.dataset.f=='missing'){S.side=false;render();reqView();return}S.flt=e.dataset.f;S.q='';S.side=false;S.sel=null;S.page=0;loadPage().then(render)});
+ $('[data-t]').forEach(e=>e.onclick=()=>{const t=e.dataset.t;S.tab=isNaN(t)?t:+t;S.sel=null;S.page=0;loadPage().then(render)});
  $('[data-d]').forEach(e=>e.onclick=()=>{S.sel=+e.dataset.d;api.log&&api.log(S.sel,S.user,'فتح المستند للاطلاع');render()});
  const pc=document.getElementById('pc');if(pc)pc.onclick=()=>{S.sel=null;render()};
+ const pv=document.getElementById('pv');if(pv)pv.onclick=()=>{if(S.page>0){S.page--;S.sel=null;loadPage().then(render)}};
+ const nx=document.getElementById('nx');if(nx)nx.onclick=()=>{if((S.page+1)*PAGE<(S.total||0)){S.page++;S.sel=null;loadPage().then(render)}};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
   try{const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){alert(e.message)}});
  $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){alert(err.message)}b.textContent='تحقق'});
@@ -215,7 +222,7 @@ function bind(){
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
   const w=window.open('','_blank');try{const r=await api.fileUrl(d.id,n,lv(d)>=2?'download':'view');if(w)w.location.href=r.url;else location.href=r.url}catch(err){if(w)w.close();alert(err.message)}});
  up.onclick=uploadModal;const fb=document.getElementById('fab');if(fb)fb.onclick=uploadModal;
- const af=document.getElementById('af'),afi=document.getElementById('afi');if(af){af.onclick=()=>afi.click();afi.onchange=async()=>{const f=afi.files[0];if(!f)return;af.disabled=true;af.textContent='جاري الرفع...';try{await api.attach(S.sel,f);S.docs=await api.list();render();toast('الملف اترفع واتحفظت بصمته')}catch(e){af.disabled=false;af.textContent='أرفق الملف';alert('فشل رفع الملف: '+(e.message||''))}}}const ix=document.getElementById('ix');if(ix)ix.onclick=()=>ocrIndex(S.sel);const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
+ const af=document.getElementById('af'),afi=document.getElementById('afi');if(af){af.onclick=()=>afi.click();afi.onchange=async()=>{const f=afi.files[0];if(!f)return;af.disabled=true;af.textContent='جاري الرفع...';try{await api.attach(S.sel,f);await loadPage();render();toast('الملف اترفع واتحفظت بصمته')}catch(e){af.disabled=false;af.textContent='أرفق الملف';alert('فشل رفع الملف: '+(e.message||''))}}}const ix=document.getElementById('ix');if(ix)ix.onclick=()=>ocrIndex(S.sel);const tq=document.getElementById('tq');if(tq)tq.onclick=()=>timoOpen(S.sel);const nv=document.getElementById('nv');if(nv)nv.onclick=newVersion;
  const sh=document.getElementById('sh');if(sh)sh.onclick=shareModal;const em=document.getElementById('em');if(em)em.onclick=editMetaModal;
 }
 function pwModal(){const m=modal(`<h3 style="margin:0 0 10px">تغيير كلمة السر</h3><label>كلمة السر الحالية</label><input id="po" type="password" autocomplete="current-password" style="width:100%;margin:4px 0 10px"><label>كلمة السر الجديدة (10 حروف على الأقل، فيها حروف وأرقام)</label><input id="pn" type="password" autocomplete="new-password" style="width:100%;margin:4px 0 10px"><label>تأكيد الجديدة</label><input id="pc" type="password" autocomplete="new-password" style="width:100%;margin:4px 0 10px"><div id="pe" style="color:#c00;min-height:18px"></div><div style="display:flex;gap:8px"><button class="btn p" id="ps">حفظ</button><button class="btn" id="px">إلغاء</button></div>`);const g=i=>m.querySelector(i);g('#px').onclick=()=>m.remove();g('#ps').onclick=async()=>{const n=g('#pn').value;if(n!==g('#pc').value){g('#pe').textContent='التأكيد مش مطابق';return}try{await api.changePw(g('#po').value,n);m.remove();toast('تم تغيير كلمة السر')}catch(e){g('#pe').textContent=e.message||'تعذر التغيير'}}}
@@ -231,7 +238,7 @@ function uploadModal(){
   const file=m.querySelector('#uf').files[0]||m.querySelector('#uc2').files[0];
   try{const n=await api.add({sec:+m.querySelector('#us').value,typ:+m.querySelector('#ut').value,title,exp:m.querySelector('#ue').value||null,size:file?+(file.size/1048576).toFixed(1):0.1},S.user);
   let warn='';if(file){try{await api.attach(n.id,file)}catch(e){warn='تم إنشاء المستند لكن الملف ما اترفعش: '+e.message}}
-  S.docs=await api.list();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render();if(warn)alert(warn)}catch(e){m.querySelector('#ok').disabled=false;m.querySelector('#ok').textContent='حفظ';alert(e.message)}}}
+  await loadPage();S.sec=n.sec;S.flt='all';S.tab='all';S.sel=n.id;m.remove();render();if(warn)alert(warn)}catch(e){m.querySelector('#ok').disabled=false;m.querySelector('#ok').textContent='حفظ';alert(e.message)}}}
 function newVersion(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>رفع نسخة جديدة</h3><label>سبب النسخة الجديدة (إجباري، مثال: تعديل بند الكميات)</label><input id="vn"><label>الملف (PDF أو صورة أو Word أو Excel)</label><input type="file" id="vf" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx"><label>أو التقط صورة بالكاميرا</label><input type="file" id="vc" accept="image/*" capture="environment"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">رفع</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
@@ -253,7 +260,7 @@ function editMetaModal(){const d=S.docs.find(x=>x.id==S.sel);
 function reqView(){const u=S.user,mgr=u.role=='manager';
  const secName=n=>(SECS.find(x=>x[0]==n)||[0,'؟'])[1],typName=(n,t)=>{const x=SECS.find(y=>y[0]==n);return x&&x[3][t-1]?x[3][t-1]:'نوع '+t};
  const m=modal('');const draw=()=>{const L=S.reqs||[];const open=L.filter(r=>r.status=='open'),done=L.filter(r=>r.status!='open');
-  const soon=S.docs.filter(mkExp).length,exp=S.docs.filter(d=>d.exp&&days(d.exp)<0).length;
+  const soon=S.cnt?S.cnt.soon:S.docs.filter(mkExp).length,exp=S.cnt?S.cnt.expired:S.docs.filter(d=>d.exp&&days(d.exp)<0).length;
   m.querySelector('.box').innerHTML=`<h3>الإشعارات والطلبات</h3>
   ${soon+exp?`<div class="alert" style="cursor:pointer" id="rx">${soon} مستند ينتهي قريبًا${exp?' و'+exp+' منتهي':''} — اضغط للعرض</div>`:''}
   ${mgr?'<button class="btn p" id="rn" style="width:100%;margin:8px 0">+ طلب مستند ناقص من قسم</button>':''}
@@ -270,16 +277,17 @@ function reqNew(){const m=modal(`<h3>طلب مستند ناقص</h3><label>ال�
  m.querySelector('#rs').onchange=f;f();m.querySelector('#no').onclick=()=>{m.remove();reqView()};
  m.querySelector('#ok').onclick=async()=>{const b=m.querySelector('#ok');b.disabled=true;try{await api.reqCreate(+m.querySelector('#rs').value,+m.querySelector('#rt').value,m.querySelector('#rnote').value);S.reqs=await api.reqList();m.remove();render();reqView()}catch(e){b.disabled=false;alert(e.message)}}}
 const REPS={
- nofile:['مستندات بلا ملف مرفوع',()=>docRows(S.docs.filter(noFile))],
- exp30:['مستندات تنتهي خلال 30 يوم',()=>docRows(S.docs.filter(mkExp))],
- exp60:['مستندات تنتهي خلال 60 يوم',()=>docRows(S.docs.filter(d=>d.exp&&days(d.exp)>=0&&days(d.exp)<=60))],
- expired:['مستندات منتهية',()=>docRows(S.docs.filter(d=>d.exp&&days(d.exp)<0))],
- pend:['مستندات بانتظار الاعتماد',()=>docRows(S.docs.filter(d=>d.status=='review'))],
+ nofile:['مستندات بلا ملف مرفوع',()=>docRows(R().filter(noFile))],
+ exp30:['مستندات تنتهي خلال 30 يوم',()=>docRows(R().filter(mkExp))],
+ exp60:['مستندات تنتهي خلال 60 يوم',()=>docRows(R().filter(d=>d.exp&&days(d.exp)>=0&&days(d.exp)<=60))],
+ expired:['مستندات منتهية',()=>docRows(R().filter(d=>d.exp&&days(d.exp)<0))],
+ pend:['مستندات بانتظار الاعتماد',()=>docRows(R().filter(d=>d.status=='review'))],
  miss:['طلبات المستندات الناقصة',()=>({cols:['القسم','النوع','ملاحظة','طلبها','التاريخ','الحالة'],rows:(S.reqs||[]).map(r=>{const x=SECS.find(y=>y[0]==r.sec);return[x?x[1]:r.sec,x&&x[3][r.typ-1]||r.typ,r.note||'',r.by,r.at,r.status=='open'?'مفتوح':'اتقفل']})})],
- cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','قيد الاعتماد','مسودة','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=S.docs.filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(d=>d.status=='review').length,L.filter(d=>d.status=='draft').length,L.filter(mkExp).length]})})]};
+ cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','قيد الاعتماد','مسودة','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=R().filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(d=>d.status=='review').length,L.filter(d=>d.status=='draft').length,L.filter(mkExp).length]})})]};
+function R(){return ALL||S.docs}
 function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','المالك','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],d.owner,d.exp||'',d.size])}}
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة Excel (محتاج إنترنت)'));document.head.appendChild(e)})}
-function reportsView(){let key='exp30';
+async function reportsView(){let key='exp30';await allDocs();
  const m=modal('');const draw=()=>{const r=REPS[key][1]();
   m.querySelector('.box').innerHTML=`<h3>التقارير</h3><div class="rp-bar"><select id="rk">${Object.entries(REPS).map(([k,v])=>`<option value="${k}" ${k==key?'selected':''}>${v[0]}</option>`).join('')}</select></div>
   <div id="rp"><h4 style="margin:8px 0">${REPS[key][0]} — مشروع ${PROJ}</h4><div style="color:var(--mu);font-size:12px;margin-bottom:6px">${fmt(NOW)} · ${r.rows.length} صف</div>
@@ -292,27 +300,27 @@ function reportsView(){let key='exp30';
  draw()}
 function toast(t,keep){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;bottom:34px;inset-inline-start:12px;background:#333;color:#fff;padding:8px 12px;border-radius:6px;font-size:12px;z-index:70;max-width:80vw';document.body.appendChild(e)}e.textContent=t;e.style.display='block';clearTimeout(e._t);if(!keep)e._t=setTimeout(()=>e.style.display='none',4000)}
 let ocrQ=Promise.resolve();const OCRN={};const OCR_CAP=40;let AR=0;
-async function autoResume(){if(AR||!CFG.supabaseUrl||!S.user)return;const d=(S.docs||[]).find(x=>{const v=x.vers&&x.vers[0];return v&&v.fname&&v.ocr_status=='running'&&(v.ocr_done||0)<Math.min(v.ocr_total||300,300)});if(!d)return;AR=1;toast('بكمّل فهرسة «'+String(d.title).slice(0,40)+'» من صفحة '+((d.vers[0].ocr_done||0)+1),true);try{await ocrIndex(d.id)}catch(e){}AR=0}
+async function autoResume(){if(AR||!CFG.supabaseUrl||!S.user)return;const _L=await allDocs();const d=(_L||[]).find(x=>{const v=x.vers&&x.vers[0];return v&&v.fname&&v.ocr_status=='running'&&(v.ocr_done||0)<Math.min(v.ocr_total||300,300)});if(!d)return;AR=1;toast('بكمّل فهرسة «'+String(d.title).slice(0,40)+'» من صفحة '+((d.vers[0].ocr_done||0)+1),true);try{await ocrIndex(d.id)}catch(e){}AR=0}
 function hitsH(d){const h=(S.q&&S.qh&&S.qh[d.id])||[];if(!h.length)return '';return '<div style="font-size:12px;color:var(--mu);margin-top:4px">'+h.slice(0,3).map(x=>'<div><span class="code">ص '+x.page+(x.n>1?' · V'+x.n:'')+'</span> '+esc(x.snip||'')+'</div>').join('')+'</div>'}
 function ocrRun(id,file,n){ocrQ=ocrQ.then(()=>ocrOne(id,file,n,1)).catch(()=>{})}
-async function ocrIndex(id){const d=S.docs.find(x=>x.id==id);if(!d)return;const n=d.vers[0].n;let st={};try{st=await api.ocrState(id)}catch(e){}const rstart=(st&&st.done>0&&['running','paused'].includes(st.status))?st.done+1:(OCRN[id+':'+n]||1);try{toast('بحمّل الملف للفهرسة...',true);const u=await api.fileUrl(id,n,'view');const r=await fetch(u.url);if(!r.ok)throw new Error('تعذر تحميل الملف');const b=await r.blob();const vv=d.vers[0];const f=new File([b],(vv.fname||d.title),(vv.mime?{type:vv.mime}:{type:b.type}));ocrQ=ocrQ.then(()=>ocrOne(id,f,n,rstart)).catch(()=>{})}catch(e){toast('تعذر الفهرسة: '+(e.message||''))}}
+async function ocrIndex(id){let d=S.docs.find(x=>x.id==id);if(!d){const _L=await allDocs();d=_L.find(x=>x.id==id)}if(!d)return;const n=d.vers[0].n;let st={};try{st=await api.ocrState(id)}catch(e){}const rstart=(st&&st.done>0&&['running','paused'].includes(st.status))?st.done+1:(OCRN[id+':'+n]||1);try{toast('بحمّل الملف للفهرسة...',true);const u=await api.fileUrl(id,n,'view');const r=await fetch(u.url);if(!r.ok)throw new Error('تعذر تحميل الملف');const b=await r.blob();const vv=d.vers[0];const f=new File([b],(vv.fname||d.title),(vv.mime?{type:vv.mime}:{type:b.type}));ocrQ=ocrQ.then(()=>ocrOne(id,f,n,rstart)).catch(()=>{})}catch(e){toast('تعذر الفهرسة: '+(e.message||''))}}
 async function ocrOne(id,file,n,start){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name),isImg=/^image\//.test(file.type),isDoc=/\.docx$/i.test(file.name)||/wordprocessingml/.test(file.type),isXls=/\.(xlsx|xls|csv)$/i.test(file.name)||/spreadsheetml|ms-excel|csv/i.test(file.type);if(!isPdf&&!isImg&&!isDoc&&!isXls)return;const key=id+':'+n;
   const sendParts=async(parts)=>{for(let i=0;i<parts.length;i+=50){await api.ocrPages(id,n,parts.slice(i,i+50),parts.length,Math.min(i+50,parts.length),'running')}await api.ocrPages(id,n,[],parts.length,parts.length,'done')};
  try{let ocrN=0;
   const ld=async()=>{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js')};
-  if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1,1,'done');delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');try{S.docs=await api.list();render()}catch(x){}return}
-  if(isDoc){toast('بستخرج نص ملف Word...',true);if(!window.mammoth)await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js');const rr=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const t=(rr.value||'').trim();const parts=[];for(let i=0;i<t.length;i+=15000)parts.push({page:parts.length+1,text:t.slice(i,i+15000)});if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Word ('+parts.length+' جزء) — البحث بقى يلاقيه');try{S.docs=await api.list();render()}catch(x){}return}
-  if(isXls){toast('بستخرج نص ملف Excel...',true);if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'});const parts=[];for(const sn of wb.SheetNames){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[sn],{blankrows:false});const full='['+sn+'] '+csv;for(let i=0;i<full.length;i+=15000)parts.push({page:parts.length+1,text:full.slice(i,i+15000)})}if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Excel ('+wb.SheetNames.length+' شيت) — البحث بقى يلاقيه');try{S.docs=await api.list();render()}catch(x){}return}
+  if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1,1,'done');delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');try{await loadPage();render()}catch(x){}return}
+  if(isDoc){toast('بستخرج نص ملف Word...',true);if(!window.mammoth)await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js');const rr=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const t=(rr.value||'').trim();const parts=[];for(let i=0;i<t.length;i+=15000)parts.push({page:parts.length+1,text:t.slice(i,i+15000)});if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Word ('+parts.length+' جزء) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
+  if(isXls){toast('بستخرج نص ملف Excel...',true);if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'});const parts=[];for(const sn of wb.SheetNames){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[sn],{blankrows:false});const full='['+sn+'] '+csv;for(let i=0;i<full.length;i+=15000)parts.push({page:parts.length+1,text:full.slice(i,i+15000)})}if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Excel ('+wb.SheetNames.length+' شيت) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
   if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const realTotal=pdf.numPages,T=Math.min(realTotal,300);let buf=[],done=Math.max(0,Math.min((start||1)-1,T));
   const flush=async(status)=>{if(buf.length||status){await api.ocrPages(id,n,buf,realTotal,done,status||'running');buf=[]}};
   for(let i=(start&&start>1?start:done+1);i<=T;i++){
    toast('بفهرس صفحة '+i+' من '+T+(realTotal>T?' (الملف '+realTotal+' صفحة)':'')+'...',true);
    const pg=await pdf.getPage(i);const tc=await pg.getTextContent();let t=tc.items.map(x=>x.str).join(' ').trim();
-   if(t.replace(/\s/g,'').length<20){if(ocrN>=OCR_CAP){await flush('paused');OCRN[key]=i;toast('اتفهرس '+done+' من '+realTotal+' صفحة — دوس "كمّل الفهرسة" لباقي الصفحات الممسوحة');try{S.docs=await api.list();render()}catch(x){}return}
+   if(t.replace(/\s/g,'').length<20){if(ocrN>=OCR_CAP){await flush('paused');OCRN[key]=i;toast('اتفهرس '+done+' من '+realTotal+' صفحة — دوس "كمّل الفهرسة" لباقي الصفحات الممسوحة');try{await loadPage();render()}catch(x){}return}
     await ld();const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const r=await Tesseract.recognize(c,'ara+eng');t=r.data.text.trim();ocrN++}
    if(t.length>=2)buf.push({page:i,text:t.slice(0,20000)});done=i;if(buf.length>=20)await flush('running')}
-  await flush(realTotal>T?'partial':'done');delete OCRN[key];toast('اتفهرس '+done+' من '+realTotal+' صفحة'+(realTotal>T?' — باقي '+(realTotal-T)+' صفحة ما اتفهرسوش (حد 300 صفحة)':'')+' — البحث بقى يلاقيها');try{S.docs=await api.list();render()}catch(x){}}
+  await flush(realTotal>T?'partial':'done');delete OCRN[key];toast('اتفهرس '+done+' من '+realTotal+' صفحة'+(realTotal>T?' — باقي '+(realTotal-T)+' صفحة ما اتفهرسوش (حد 300 صفحة)':'')+' — البحث بقى يلاقيها');try{await loadPage();render()}catch(x){}}
  catch(e){toast('تعذر استخراج النص: '+(e.message||''))}}
 if(!window.__wig&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){window.__wig=setInterval(()=>{const b=document.getElementById('timo'),p=document.getElementById('timop');if(!b||document.hidden||(p&&p.style.display=='flex'))return;b.classList.remove('wig');void b.offsetWidth;b.classList.add('wig');setTimeout(()=>b.classList.remove('wig'),1100)},60000)}
 let timoHist=[],timoDoc=null,timoSpeak=false;
@@ -355,11 +363,11 @@ function importView(){const u=S.user;
     if(!S0||!(typ>=1&&typ<=S0[3].length)||!title)bad.push(i+2);else if(u.role=='admin'&&sec!=u.sec)bad.push(i+2);else ok.push({sec,typ,title,exp:dstr(r[3])})});
    box.innerHTML=`<p>معاينة: <b>${ok.length}</b> صف صالح${bad.length?` · ${bad.length} صف فيه مشكلة (صفوف: ${bad.slice(0,15).join('، ')}) هيتجاهلوا`:''}</p><div style="max-height:150px;overflow:auto"><table class="rp-t">${ok.slice(0,8).map(o=>`<tr><td>${o.sec}.${o.typ}</td><td>${esc(o.title)}</td><td>${o.exp||''}</td></tr>`).join('')}</table></div><button class="btn p" id="go" ${ok.length?'':'disabled'} style="margin-top:6px">استيراد ${ok.length} مستند</button><div id="pg"></div>`;
    box.querySelector('#go').onclick=async()=>{const go=box.querySelector('#go');go.disabled=true;let n=0,fail=0;for(const o of ok){try{await api.add({...o,size:0.1},S.user);n++}catch(err){fail++}box.querySelector('#pg').textContent=`تم ${n} / ${ok.length}${fail?' · فشل '+fail:''}`}
-    S.docs=await api.list();render();box.querySelector('#pg').textContent=`خلص: اتضاف ${n} مستند${fail?' وفشل '+fail:''}.`}
+    await loadPage();render();box.querySelector('#pg').textContent=`خلص: اتضاف ${n} مستند${fail?' وفشل '+fail:''}.`}
   }catch(err){box.textContent='تعذر قراءة الملف: '+err.message}};
  m.querySelector('#pf').onchange=async e=>{const files=[...e.target.files];if(!files.length)return;const box=m.querySelector('#pp');const sec=+m.querySelector('#ps').value,typ=+m.querySelector('#pt').value;let n=0,fail=0;
   for(const file of files){box.textContent=`جاري الرفع ${n+fail+1} / ${files.length}...`;try{const d=await api.add({sec,typ,title:file.name.replace(/\.[^.]+$/,'').slice(0,150),exp:null,size:+(file.size/1048576).toFixed(1)||0.1},S.user);await api.attach(d.id,file);n++}catch(err){fail++}}
-  S.docs=await api.list();S.sec=sec;S.flt='all';S.tab='all';render();box.textContent=`خلص: اترفع ${n} ملف${fail?' وفشل '+fail:''}.`}}
+  await loadPage();S.sec=sec;S.flt='all';S.tab='all';render();box.textContent=`خلص: اترفع ${n} ملف${fail?' وفشل '+fail:''}.`}}
 async function auditView(){const m=modal('<h3>سجل الحركات</h3><div id="ab">جاري التحميل...</div>');
  try{const a=await api.audit();const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;margin:6px 0 8px;flex-wrap:wrap';bar.innerHTML='<button class="btn" id="av2"><i class="fa-solid fa-shield-halved"></i> فحص السلسلة</button><button class="btn" id="ae"><i class="fa-solid fa-download"></i> تنزيل نسخة CSV</button>';m.querySelector('.box').insertBefore(bar,m.querySelector('#ab'));
   m.querySelector('#av2').onclick=async()=>{try{const v=await api.auditVerify();alert(v.ok?('السلسلة سليمة: '+v.rows+' صف متطابق. آخر بصمة: '+String(v.last_hash||'').slice(0,16)):('فيه خلل في السلسلة عند الصف '+v.first_bad_seq))}catch(e){alert(e.message)}};
