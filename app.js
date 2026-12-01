@@ -113,7 +113,7 @@ const sb=CFG.supabaseUrl?{
   stage='تثبيت الملف وبصمته';
   if(retry&&retry.sha)await this.rpc('dup_ok',{p_token:this.tok(),p_id:id,p_sha:retry.sha});
   const c=await this.fn({action:'commit',id:meta.id,path:meta.path,name:meta.name,mime:meta.mime,size:meta.size});
-  if(c.dup)return{dup:c.dup,meta};
+  const dd=c.dup||(c.doc&&c.doc.dup);if(dd)return{dup:dd,meta};
   ocrRun(id,file,(c.doc&&c.doc.vers&&c.doc.vers[0]&&c.doc.vers[0].n)||1);return c.doc}catch(e){this.cfail(id,stage,e&&e.message);throw e}},
  async logout(){try{return await this.rpc('logout',{p_token:this.tok()})}catch(e){return null}},
  async auditVerify(){return this.rpc('audit_verify',{p_token:this.tok()})},
