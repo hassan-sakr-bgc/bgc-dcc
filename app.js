@@ -194,7 +194,7 @@ function render(){
   <div class="bar"><button class="btn p" id="up"><i class="fa-solid fa-upload"></i> رفع مستند</button>
    <span style="color:var(--mu)">${S.q?L.length:(S.total||L.length)} مستند</span>${S.q?'':`<span style="margin-inline-start:auto;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)"><button class="btn" id="pv" ${S.page<=0?'disabled':''}>السابق</button><span>صفحة ${S.page+1} من ${Math.max(1,Math.ceil((S.total||0)/PAGE))}</span><button class="btn" id="nx" ${((S.page+1)*PAGE>=(S.total||0))?'disabled':''}>التالي</button></span>`}</div>
   ${S.flt=='all'&&!S.q?`<div class="tabs">${groups.map(g=>`<div class="tab ${S.tab==g[0]?'on':''}" data-t="${g[0]}">${g[1]}${g[2]?`<small>${g[2]}</small>`:''}</div>`).join('')}</div>
-  <div class="hint">الكود <b>${esc((curProj()||{}).num||PROJ)}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}
+  ${curProj()?`<div class="hint">الكود <b>${esc(curProj().num)}-1.4-0009</b> = المشروع ‹ القسم.النوع ‹ المسلسل</div>`:''}`:''}
   <div class="list"><table><thead><tr><th class="ck"><input type="checkbox"></th><th>المستند</th><th>الكود</th><th>المالك</th><th>التاريخ</th><th>الحجم</th><th>الحالة</th></tr></thead><tbody>
   ${L.map(d=>`<tr class="r ${S.sel==d.id?'sel':''}" data-d="${d.id}"><td class="ck"><input type="checkbox" onclick="event.stopPropagation()"></td><td><i class="fa-solid fa-file-pdf" style="color:var(--red)"></i> <b>${esc(d.title)}</b>${nfH(d)}${hitsH(d)}</td><td><span class="code">${codeOf(d)}</span></td><td>${esc(d.owner)}</td><td>${fmt(d.date)}</td><td>${d.size} MB</td><td>${stBadge(d)}</td></tr>`).join('')||'<tr><td colspan=7 style="text-align:center;color:#999;padding:40px">لا توجد مستندات</td></tr>'}
   </tbody></table>
