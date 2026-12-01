@@ -68,7 +68,7 @@ const demo={
  async share(id,c){return this.patch(id,x=>{x.shared=[...(x.shared||[]),c];x.log.unshift({who:S.user.name,what:'شارك المستند مع '+c,at:'2026-11-30 '+new Date().toTimeString().slice(0,5)})})},
  async attach(id,file){return this.patch(id,x=>{x.size=+(file.size/1048576).toFixed(1)||0.1})},
  async fileUrl(){throw new Error('التحميل بيشتغل على النسخة المتصلة بالخادم فقط')},
- async ocrPages(){return{}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
+ async ocrPages(){return{}},async ocrState(){return{n:1,status:'none',done:0,pages:0}},async search(){return[]},async logout(){},async auditVerify(){return{ok:true,rows:0}},async auditExport(){return{rows:[],last_hash:''}},
  async timo(){throw new Error('تيمو بيشتغل على النسخة المتصلة بالخادم فقط')},async reqList(){return[]},async reqCreate(){throw new Error('الطلبات بتشتغل على النسخة المتصلة بالخادم فقط')},async reqDone(){return{}},
  async patch(id,fn){const d=this.load();const x=d.find(x=>x.id==id);fn(x);this.save(d);return x}};
 
@@ -87,7 +87,8 @@ const sb=CFG.supabaseUrl?{
  async reqList(){return this.rpc('req_list',{p_token:this.tok()})},
  async reqCreate(sec,typ,note){return this.rpc('req_create',{p_token:this.tok(),p_sec:sec,p_typ:typ,p_note:note})},
  async reqDone(id){return this.rpc('req_done',{p_token:this.tok(),p_id:id})},
- async ocrPages(id,n,pages,total){return this.rpc('ocr_pages',{p_token:this.tok(),p_id:id,p_n:n,p_pages:pages,p_total:total})},
+ async ocrPages(id,n,pages,total,done,status){return this.rpc('ocr_pages',{p_token:this.tok(),p_id:id,p_n:n,p_pages:pages,p_total:total,p_done:done==null?null:done,p_status:status||null})},
+ async ocrState(id){return this.rpc('ocr_state',{p_token:this.tok(),p_id:id})},
  async search(q){return this.rpc('search',{p_token:this.tok(),p_q:q})},
  async changePw(o,n){return this.rpc('change_pw',{p_token:this.tok(),p_old:o,p_new:n})},
  async timo(q,docId,history){return(await this.fn2('dcc-timo',{q,doc_id:docId||null,history})).answer},
@@ -121,6 +122,7 @@ function visible(){const u=S.user;return S.docs.filter(d=>u.role=='manager'||(u.
 function eff(d){if(d.exp&&days(d.exp)<0)return 'exp';return d.status}
 const noFile=d=>!(d.vers&&d.vers[0]&&d.vers[0].fname);
 const nfH=d=>noFile(d)?' <span class="st exp" style="font-size:11px">بلا ملف</span>':'';
+function ocrH(d){const v=d.vers&&d.vers[0];if(!v||!v.fname||!v.ocr_total)return '';const t=v.ocr_total,dn=v.ocr_done||0,sk=t>300?t-300:0,stt=v.ocr_status;const lab=stt=='done'?'خلصت':stt=='partial'?'خلصت — فيه صفحات اتفوّتت':stt=='paused'?'وقفت — محتاجة تكملة':'شغالة';return `<div style="font-size:12px;color:var(--mu);margin:6px 0 2px"><i class="fa-solid fa-magnifying-glass"></i> الفهرسة: ${dn} من ${t} صفحة — ${lab}${sk?' · '+sk+' صفحة ما اتفهرسوش (حد 300)':''}${(stt=='running'&&dn<Math.min(t,300))?' · هتكمّل لوحدها':''}</div>`}
 function mkExp(d){return d.exp&&days(d.exp)>=0&&days(d.exp)<=30}
 function lv(d){return d.lvl==null?(canEdit(d)?5:1):d.lvl}
 const LVN=['','مشاهدة','تحميل','تعديل','إدارة','مالك/مسؤول'];
@@ -132,7 +134,7 @@ function loginView(){
  root.innerHTML=`<div class="login"><div class="logo">BGC-DCC</div><div class="f"><label>كود الحساب</label><input id="lc" autocomplete="username" dir="ltr"><label>الرقم السري</label><input id="ls" type="password" autocomplete="current-password" dir="ltr"><div class="err" id="le"></div><button class="btn p" style="width:100%" id="lb">دخول</button>${!sb?'<p style="color:#888;font-size:11px;margin:12px 0 0">تجربة: M001/1111 مدير الأرشيف · A001/2222 أدمن العقود · A002/3333 أدمن المالية · E001/4444 موظف</p>':''}</div></div>`;
  const go=async()=>{try{const r=await api.login(lc.value,ls.value);S.user=r.user;localStorage.setItem('dcc_s',JSON.stringify(r));await boot()}catch(e){le.textContent=e.message||'خطأ'}};
  lb.onclick=go;ls.onkeydown=e=>e.key=='Enter'&&go();}
-async function boot(){S.side=false;S.sel=null;S.docs=await api.list();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render()}
+async function boot(){S.side=false;S.sel=null;S.docs=await api.list();try{S.reqs=S.user.role=='employee'?[]:await api.reqList()}catch(e){S.reqs=[]}const u=S.user;S.sec=u.role=='admin'?u.sec:1;S.tab='all';render();setTimeout(autoResume,1500)}
 function render(){
  const u=S.user,V=visible(),secs=SECS.filter(s=>u.role=='manager'||V.some(d=>d.sec==s[0]));
  if(!secs.some(s=>s[0]==S.sec)&&secs.length)S.sec=secs[0][0];
@@ -191,6 +193,7 @@ function previewHtml(d){
  ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
  <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
  ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)}${v.at?' · '+new Date(v.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):''} · السبب: ${esc(v.note)}</div>${v.sha?`<div class="code" dir="ltr" style="font-size:10px;color:var(--mu)">SHA-256: ${v.sha.slice(0,16)}…</div>`:''}</div>${v.fname?`<a data-dl="${v.n}">${L>=2?'تحميل':'عرض'}</a>${v.sha?` <a data-vf="${v.n}">تحقق</a>`:''}`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
+ ${ocrH(d)}
  <div class="sec">آخر الحركات</div>
  ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
  </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">${L>=2?'تحميل':'عرض'}</button>${L>=4?'<button class="btn" id="ix">'+(OCRN[d.id+':'+d.vers[0].n]?'كمّل الفهرسة':'فهرسة النص')+'</button><button class="btn" id="sh">مشاركة</button><button class="btn" id="nv">رفع نسخة جديدة</button>':''}<button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
@@ -288,24 +291,25 @@ function reportsView(){let key='exp30';
    const ws=XLSX.utils.aoa_to_sheet([r.cols,...r.rows]);ws['!cols']=r.cols.map(()=>({wch:24}));const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'تقرير');XLSX.writeFile(wb,'BGC-DCC-'+key+'-'+NOW.toISOString().slice(0,10)+'.xlsx')}catch(err){alert(err.message)}b.disabled=false}};
  draw()}
 function toast(t,keep){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;bottom:34px;inset-inline-start:12px;background:#333;color:#fff;padding:8px 12px;border-radius:6px;font-size:12px;z-index:70;max-width:80vw';document.body.appendChild(e)}e.textContent=t;e.style.display='block';clearTimeout(e._t);if(!keep)e._t=setTimeout(()=>e.style.display='none',4000)}
-let ocrQ=Promise.resolve();const OCRN={};const OCR_CAP=40;
+let ocrQ=Promise.resolve();const OCRN={};const OCR_CAP=40;let AR=0;
+async function autoResume(){if(AR||!CFG.supabaseUrl||!S.user)return;const d=(S.docs||[]).find(x=>{const v=x.vers&&x.vers[0];return v&&v.fname&&v.ocr_status=='running'&&(v.ocr_done||0)<Math.min(v.ocr_total||300,300)});if(!d)return;AR=1;toast('بكمّل فهرسة «'+String(d.title).slice(0,40)+'» من صفحة '+((d.vers[0].ocr_done||0)+1),true);try{await ocrIndex(d.id)}catch(e){}AR=0}
 function hitsH(d){const h=(S.q&&S.qh&&S.qh[d.id])||[];if(!h.length)return '';return '<div style="font-size:12px;color:var(--mu);margin-top:4px">'+h.slice(0,3).map(x=>'<div><span class="code">ص '+x.page+(x.n>1?' · V'+x.n:'')+'</span> '+esc(x.snip||'')+'</div>').join('')+'</div>'}
 function ocrRun(id,file,n){ocrQ=ocrQ.then(()=>ocrOne(id,file,n,1)).catch(()=>{})}
-async function ocrIndex(id){const d=S.docs.find(x=>x.id==id);if(!d)return;const n=d.vers[0].n;try{toast('بحمّل الملف للفهرسة...',true);const u=await api.fileUrl(id,n,'view');const r=await fetch(u.url);if(!r.ok)throw new Error('تعذر تحميل الملف');const b=await r.blob();const f=new File([b],d.title+(/pdf/i.test(b.type)?'.pdf':''),{type:b.type});ocrQ=ocrQ.then(()=>ocrOne(id,f,n,OCRN[id+':'+n]||1)).catch(()=>{})}catch(e){toast('تعذر الفهرسة: '+(e.message||''))}}
+async function ocrIndex(id){const d=S.docs.find(x=>x.id==id);if(!d)return;const n=d.vers[0].n;let st={};try{st=await api.ocrState(id)}catch(e){}const rstart=(st&&st.done>0&&['running','paused'].includes(st.status))?st.done+1:(OCRN[id+':'+n]||1);try{toast('بحمّل الملف للفهرسة...',true);const u=await api.fileUrl(id,n,'view');const r=await fetch(u.url);if(!r.ok)throw new Error('تعذر تحميل الملف');const b=await r.blob();const f=new File([b],d.title+(/pdf/i.test(b.type)?'.pdf':''),{type:b.type});ocrQ=ocrQ.then(()=>ocrOne(id,f,n,rstart)).catch(()=>{})}catch(e){toast('تعذر الفهرسة: '+(e.message||''))}}
 async function ocrOne(id,file,n,start){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name),isImg=/^image\//.test(file.type);if(!isPdf&&!isImg)return;const key=id+':'+n;
  try{let ocrN=0;
   const ld=async()=>{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js')};
-  if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1);delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');return}
+  if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1,1,'done');delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');try{S.docs=await api.list();render()}catch(x){}return}
   if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
-  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const T=Math.min(pdf.numPages,300);let buf=[],done=start-1;
-  const flush=async()=>{if(buf.length){await api.ocrPages(id,n,buf,T);buf=[]}};
-  for(let i=start;i<=T;i++){
-   toast('بفهرس صفحة '+i+' من '+T+'...',true);
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const realTotal=pdf.numPages,T=Math.min(realTotal,300);let buf=[],done=Math.max(0,Math.min((start||1)-1,T));
+  const flush=async(status)=>{if(buf.length||status){await api.ocrPages(id,n,buf,realTotal,done,status||'running');buf=[]}};
+  for(let i=(start&&start>1?start:done+1);i<=T;i++){
+   toast('بفهرس صفحة '+i+' من '+T+(realTotal>T?' (الملف '+realTotal+' صفحة)':'')+'...',true);
    const pg=await pdf.getPage(i);const tc=await pg.getTextContent();let t=tc.items.map(x=>x.str).join(' ').trim();
-   if(t.replace(/\s/g,'').length<20){if(ocrN>=OCR_CAP){await flush();OCRN[key]=i;toast('اتفهرس '+done+' من '+T+' صفحة — دوس "كمّل الفهرسة" لباقي الصفحات الممسوحة');render();return}
+   if(t.replace(/\s/g,'').length<20){if(ocrN>=OCR_CAP){await flush('paused');OCRN[key]=i;toast('اتفهرس '+done+' من '+realTotal+' صفحة — دوس "كمّل الفهرسة" لباقي الصفحات الممسوحة');try{S.docs=await api.list();render()}catch(x){}return}
     await ld();const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const r=await Tesseract.recognize(c,'ara+eng');t=r.data.text.trim();ocrN++}
-   if(t.length>=2)buf.push({page:i,text:t.slice(0,20000)});done=i;if(buf.length>=20)await flush()}
-  await flush();delete OCRN[key];toast('اتفهرس '+done+' من '+T+' صفحة'+(pdf.numPages>T?' (أول 300 صفحة بس)':'')+' — البحث بقى يلاقيها');render()}
+   if(t.length>=2)buf.push({page:i,text:t.slice(0,20000)});done=i;if(buf.length>=20)await flush('running')}
+  await flush(realTotal>T?'partial':'done');delete OCRN[key];toast('اتفهرس '+done+' من '+realTotal+' صفحة'+(realTotal>T?' — باقي '+(realTotal-T)+' صفحة ما اتفهرسوش (حد 300 صفحة)':'')+' — البحث بقى يلاقيها');try{S.docs=await api.list();render()}catch(x){}}
  catch(e){toast('تعذر استخراج النص: '+(e.message||''))}}
 if(!window.__wig&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){window.__wig=setInterval(()=>{const b=document.getElementById('timo'),p=document.getElementById('timop');if(!b||document.hidden||(p&&p.style.display=='flex'))return;b.classList.remove('wig');void b.offsetWidth;b.classList.add('wig');setTimeout(()=>b.classList.remove('wig'),1100)},60000)}
 let timoHist=[],timoDoc=null,timoSpeak=false;
