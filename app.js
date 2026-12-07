@@ -10,7 +10,7 @@ const SECS=[
  [7,'الخطابات والمذكرات','fa-envelope',['خطاب للعملاء','خطاب من العملاء','خطاب لمكتب BGC','خطاب من مكتب BGC','خطاب انضباط صادر','خطاب انضباط وارد','خطاب للموردين','خطاب من الموردين','خطاب لمقاولي الباطن','خطاب من مقاولي الباطن','مذكرة واردة','مذكرة صادرة','أخرى']],
  [8,'الإدارة','fa-building',['سياسة BGC','بيانات العاملين','كشف الحضور','العقود','إجازات الموظفين','ضمانات الموظفين','اللوائح العامة']],
  [9,'إدارة الأصول','fa-boxes-stacked',['مباني','سيارات','أثاث','منقولات','عدد وأدوات','أجهزة IT','نسخ مستندات']]];
-const ST={draft:'مسودة',review:'قيد الاعتماد',approved:'معتمد',archived:'مؤرشف'};
+const ST={draft:'مسودة',approved:'معتمد',archived:'مؤرشف'};
 const ROLES={manager:'مدير الأرشيف',admin:'أدمن القسم',employee:'موظف'};
 const NOW=new Date('2026-11-30T12:00:00');
 const D=s=>new Date(s+'T12:00:00');
@@ -29,8 +29,8 @@ function seed(){
  const docs=[];let id=1;
  const add=(sec,typ,title,owner,date,status,exp,size)=>docs.push({id:id++,sec,typ,ser:0,title,owner,date,status,exp,size,shared:[],vers:[{n:1,by:owner,date,note:'الرفع الأصلي'}],log:[{who:owner,what:'رفع المستند',at:date}]});
  const T=[
- [1,3,'مقترح أعمال إضافية — بند السباكة','م. كريم فؤاد','2026-11-27','review',null,1.2],
- [1,2,'ملحق عقد 2 — أعمال إضافية الشروق','م. ياسر منصور','2026-11-22','review',null,3.4],
+ [1,3,'مقترح أعمال إضافية — بند السباكة','م. كريم فؤاد','2026-11-27','approved',null,1.2],
+ [1,2,'ملحق عقد 2 — أعمال إضافية الشروق','م. ياسر منصور','2026-11-22','approved',null,3.4],
  [1,7,'عقد مقاول باطن — النيل للخرسانة','أ/ محمود سامي','2026-11-18','approved','2027-03-01',5.8],
  [1,4,'عقد مورد — حديد تسليح (الدفعة 3)','أ/ ميرنا','2026-11-03','approved','2026-12-15',4.1],
  [1,5,'عقد مورد — أسمنت أسوان (دفعة 2)','أ/ ميرنا','2026-10-29','approved','2027-02-10',2.7],
@@ -41,10 +41,10 @@ function seed(){
  [1,1,'عقد العميل الرئيسي — برج الشروق','أ/ محمود سامي','2026-01-05','approved','2027-12-31',12.4],
  [2,1,'الموازنة التقديرية 2026','أ/ محمود سامي','2026-11-10','approved',null,1.8],
  [2,5,'فاتورة توريد حديد — نوفمبر','أ/ محمود سامي','2026-11-25','draft',null,0.6],
- [2,7,'طلب نقدية صغيرة — موقع الشروق','م. كريم فؤاد','2026-11-26','review',null,0.2],
+ [2,7,'طلب نقدية صغيرة — موقع الشروق','م. كريم فؤاد','2026-11-26','approved',null,0.2],
  [3,2,'محضر اجتماع العميل — الأسبوعي','م. ياسر منصور','2026-11-24','approved',null,0.4],
  [4,2,'التقرير اليومي للموقع — 29 نوفمبر','م. كريم فؤاد','2026-11-29','approved',null,1.1],
- [4,4,'تقرير سلامة شهري — نوفمبر','م. كريم فؤاد','2026-11-28','review',null,2.2],
+ [4,4,'تقرير سلامة شهري — نوفمبر','م. كريم فؤاد','2026-11-28','approved',null,2.2],
  [7,1,'خطاب للعميل — طلب تمديد','أ/ ميرنا','2026-11-20','approved',null,0.3],
  [9,2,'رخصة سيارة النقل 4412','أ/ ميرنا','2026-09-01','approved','2026-12-12',0.5]];
  T.forEach(t=>add(...t));
@@ -180,7 +180,7 @@ async function stampedCopy(d,n){
  const blob=await new Promise(z=>c.toBlob(z,'image/png'));return URL.createObjectURL(blob)}
 function lv(d){return d.lvl==null?(canEdit(d)?5:1):d.lvl}
 const LVN=['','مشاهدة','تحميل','تعديل','إدارة','مالك/مسؤول'];
-const LVD=['','تشوف المستند وتفتحه فقط','تشوف وتحمّل الملف','تعدّل العنوان وتاريخ الانتهاء وتغيّر الحالة (مسودة/قيد الاعتماد)','ترفع نسخة جديدة وتشارك المستند مع غيرك','كل الصلاحيات'];
+const LVD=['','تشوف المستند وتفتحه فقط','تشوف وتحمّل الملف','تعدّل العنوان وتاريخ الانتهاء وتغيّر الحالة (ساري/مؤرشف)','ترفع نسخة جديدة وتشارك المستند مع غيرك','كل الصلاحيات'];
 function canEdit(d){return S.user.role=='manager'||(S.user.role=='admin'&&S.user.sec==d.sec)}
 function canUpload(){return S.user.role!='employee'||true}
 
@@ -202,7 +202,7 @@ function render(){
  const groups=S.sec==1?[['all','الكل'],[1,'العقود الرئيسية','1.1'],[2,'الملاحق','1.2'],[3,'مقترحات إضافية','1.3'],['sup','عقود الموردين','1.4-1.6'],['sub','عقود مقاولي الباطن','1.7-1.9']]:[['all','الكل'],...tabsDef.map(t=>[t[0],t[1],S.sec+'.'+t[0]])];
  const inTab=d=>S.tab=='all'||(S.tab=='sup'?d.typ>=4&&d.typ<=6:S.tab=='sub'?d.typ>=7:d.typ==S.tab);
  if(S.q)L=L.filter(d=>d.status!='archived');
- const soon=S.cnt?S.cnt.soon:V.filter(mkExp).length,pend=S.cnt?S.cnt.pending:V.filter(d=>d.status=='review').length;
+ const soon=S.cnt?S.cnt.soon:V.filter(mkExp).length;
  const openReqs=(S.reqs||[]).filter(r=>r.status=='open').length;const alerts=u.role=='employee'?soon:((S.ntf&&S.ntf.count!=null)?S.ntf.count:(soon+pend+(S.cnt?S.cnt.expired:V.filter(d=>d.exp&&days(d.exp)<0).length)+openReqs));
  const sel=S.sel?S.docs.find(d=>d.id==S.sel):null;
  const fl=(k,t,n)=>`<div class="fi ${S.flt==k?'on':''}" data-f="${k}"><i class="fa-solid ${k=='all'?'fa-circle':k=='soon'?'fa-bell':k=='pending'?'fa-filter':'fa-square'}" ${k=='all'?'style="font-size:8px"':''}></i>${t}${n!=null?`<span class="n">${n}</span>`:''}</div>`;
@@ -217,7 +217,7 @@ function render(){
   <div class="hd" style="display:none"></div>
   <h6>المجلدات — ${S.proj==='all'?'كل المشاريع':'مشروع '+esc((curProj()||{}).num||'')} · ${ROLES[u.role]}</h6>
   ${secs.map(s=>`<div class="fi ${S.flt=='all'&&S.sec==s[0]?'on':''}" data-s="${s[0]}"><i class="fa-solid ${s[2]}"></i>${s[1]}<span class="n">${cnt(s[0])}</span></div>`).join('')}
-  <div class="fi" data-f="projects"><i class="fa-solid fa-diagram-project"></i>مشاريع<span class="n">${S.projects.length}</span></div><h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('pending','بانتظار الاعتماد',pend)}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('archived','مؤرشف',S.cnt?S.cnt.archived:V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
+  <div class="fi" data-f="projects"><i class="fa-solid fa-diagram-project"></i>مشاريع<span class="n">${S.projects.length}</span></div><h6>المرشحات</h6>${fl('all','الكل')}${fl('week','الأحدث هذا الأسبوع')}${fl('soon','عقود تنتهي خلال 30 يوم',soon)}${fl('expired','منتهية')}${fl('archived','مؤرشف',S.cnt?S.cnt.archived:V.filter(d=>d.status=='archived').length)}${u.role!='employee'?`<div class="fi" data-f="import"><i class="fa-solid fa-file-import"></i>استيراد</div><div class="fi" data-f="missing"><i class="fa-solid fa-clipboard-question"></i>طلبات ناقصة${openReqs?`<span class="n">${openReqs}</span>`:''}</div>`:''}
   ${u.role=='manager'?'<h6>الإدارة</h6><div class="fi" data-f="reports"><i class="fa-solid fa-file-lines"></i>التقارير</div><div class="fi" data-f="audit"><i class="fa-solid fa-clock-rotate-left"></i>سجل الحركات</div>':''}
   <h6>حسابي</h6><div class="fi" id="lo"><i class="fa-solid fa-right-from-bracket"></i>خروج — ${esc(u.name)}</div>
  </div>
@@ -243,8 +243,8 @@ function previewHtml(d){
  <div><span class="code">${codeOf(d)}</span> · ${esc(sec[1])} / ${esc(sec[3][d.typ-1])}</div>
  <div style="color:var(--mu);margin-top:6px">رُفع بواسطة: <b>${esc(upBy(d))}</b> · ${esc(upAt(d))||fmt(d.date)} · ${d.size} MB</div>
  ${noFile(d)?`<div class="alert">المستند ده مفيهوش ملف مرفوع. مينفعش يتعتمد قبل ما الملف يترفع.${L>=4?'<br><button class="btn p" id="af" style="margin-top:6px"><i class="fa-solid fa-paperclip"></i> أرفق الملف</button><input type="file" id="afi" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" style="display:none">':''}</div>`:''}
- <div class="seg">${['approved','review','draft','archived'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${(k=='approved'?canApprove(d):L>=3)?'':'disabled'}>${ST[k]}</button>`).join('')}</div>
- ${L>=3&&!canApprove(d)&&d.status!='approved'?`<div class="hint" style="border:0;padding:4px 0 0">الاعتماد من صلاحيات <b>رافع المستند</b> فقط (${esc(upBy(d))}) — مش من صلاحيات مدير النظام أو الأرشيف.</div>`:''}
+ <div class="seg">${['approved','archived'].map(k=>`<button class="${d.status==k?'on':''}" data-st="${k}" ${L>=3?'':'disabled'}>${k=='archived'?'مؤرشف':'ساري'}</button>`).join('')}</div>
+ 
  ${mkExp(d)?`<div class="alert">تنبيه: ينتهي خلال ${days(d.exp)} يوم (${fmt(d.exp)}) — راجع التجديد</div>`:''}
  ${d.exp&&days(d.exp)<0?'<div class="alert">انتهى هذا المستند</div>':''}
  <div class="sec">الإصدارات — نفس الكود ونسخ متتالية</div>
@@ -268,7 +268,7 @@ function bind(){
  const pv=document.getElementById('pv');if(pv)pv.onclick=()=>{if(S.page>0){S.page--;S.sel=null;loadPage().then(render)}};
  const nx=document.getElementById('nx');if(nx)nx.onclick=()=>{if((S.page+1)*PAGE<(S.total||0)){S.page++;S.sel=null;loadPage().then(render)}};
  $('[data-st]').forEach(b=>b.onclick=async()=>{const d=S.docs.find(x=>x.id==S.sel);const k=b.dataset.st;
-  try{if(k=='approved'&&api.fn){const vr=await api.fn({action:'verify',id:d.id,n:d.vers[0].n});if(!vr.ok){alert('مينفعش الاعتماد: بصمة الملف مش مطابقة أو الملف مفقود.');return}}const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){errm(e)}});
+  try{if(k=='approved'&&api.fn){const vr=await api.fn({action:'verify',id:d.id,n:d.vers[0].n});if(!vr.ok){alert('بصمة الملف مش مطابقة أو الملف مفقود — مش هينفع تغيّر حالة المستند.');return}}const n=await api.setStatus(d.id,k);Object.assign(d,n);render()}catch(e){errm(e)}});
  $('[data-vf]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);b.textContent='...';try{const r=await api.fn({action:'verify',id:d.id,n:+b.dataset.vf});alert(r.ok?'الملف سليم ✓ البصمة مطابقة (V'+b.dataset.vf+')':'تحذير: بصمة الملف مختلفة عن المسجلة! ممكن الملف اتغيّر.')}catch(err){errm(err)}b.textContent='تحقق'});
  $('[data-dl]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const d=S.docs.find(x=>x.id==S.sel);const n=+b.dataset.dl;const v=d.vers.find(x=>x.n==n);
   if(!v||!v.fname){alert('مفيش ملف مرفوع للنسخة دي. ارفع نسخة جديدة وفيها الملف.');return}
@@ -316,7 +316,7 @@ function editMetaModal(){const d=S.docs.find(x=>x.id==S.sel);
  const m=modal(`<h3>تعديل بيانات المستند</h3><label>العنوان</label><input id="et" value="${esc(d.title)}"><label>تاريخ الانتهاء (اختياري)</label><input id="ee" type="date" value="${d.exp||''}"><div style="display:flex;gap:8px;margin-top:10px"><button class="btn p" id="ok" style="flex:1">حفظ</button><button class="btn" id="no">إلغاء</button></div>`);
  m.querySelector('#no').onclick=()=>m.remove();
  m.querySelector('#ok').onclick=async()=>{try{Object.assign(d,await api.editMeta(d.id,m.querySelector('#et').value,m.querySelector('#ee').value));m.remove();render()}catch(e){errm(e)}}}
-const NTFK={pending:['بانتظار الاعتماد','fa-hourglass-half','#b8860b','pending'],expiring:['عقود تنتهي خلال 30 يوم','fa-calendar-day','#b8860b','soon'],expired:['عقود منتهية','fa-calendar-xmark','#dc3545','expired']};
+const NTFK={expiring:['عقود تنتهي خلال 30 يوم','fa-calendar-day','#b8860b','soon'],expired:['عقود منتهية','fa-calendar-xmark','#dc3545','expired']};
 const ntfSecN=n=>((SECS.find(x=>x[0]==n)||[0,''])[1]);
 async function refreshAlerts(){if(!S.user||!CFG.supabaseUrl||S.user.role=='employee')return;try{const before=(S.ntf&&S.ntf.count)||0;S.cnt=await api.counts();S.ntf=await api.notifs();S.reqs=await api.reqList();if((S.ntf.count||0)>before)toast('فيه '+(S.ntf.count||0)+' حاجة محتاجة متابعة — دوس على الجرس',true);render()}catch(e){}}
 function notifView(){const u=S.user,mgr=u.role=='manager';
@@ -324,7 +324,7 @@ function notifView(){const u=S.user,mgr=u.role=='manager';
  const draw=()=>{const it=(S.ntf&&S.ntf.items)||[];const open=(S.reqs||[]).filter(r=>r.status=='open');
   let html=`<div class="sec">محتاج متابعة (${it.length})</div>`;
   if(!it.length)html+='<div class="hint" style="border:0">مفيش حاجة ناقصة دلوقتي.</div>';
-  ['pending','expiring','expired'].forEach(k=>{const rows=it.filter(x=>x.kind==k);if(!rows.length)return;const q=NTFK[k];
+  ['expiring','expired'].forEach(k=>{const rows=it.filter(x=>x.kind==k);if(!rows.length)return;const q=NTFK[k];
    html+=`<div style="margin:12px 0 4px;font-weight:700;color:${q[2]}"><i class="fa-solid ${q[1]}"></i> ${q[0]} (${rows.length})</div>`;
    html+=rows.slice(0,12).map(r=>`<div class="lg" data-nt="${esc(q[3])}" data-ns="${r.sec}"><i class="fa-solid fa-file-lines" style="color:var(--mu)"></i><span><b>${esc(r.title)}</b><div style="font-size:11px;color:var(--mu)"><span class="code">${esc(r.code||'')}</span> · ${esc(ntfSecN(r.sec))}${r.who?' · '+esc(r.who):''}${r.dt?' · '+esc(r.dt):''}</div></span></div>`).join('');
    if(rows.length>12)html+=`<div style="font-size:11px;color:var(--mu);padding:2px 6px">و${rows.length-12} كمان — افتح الفلتر من القايمة</div>`});
@@ -364,9 +364,9 @@ const REPS={
  exp30:['مستندات تنتهي خلال 30 يوم',()=>docRows(R().filter(mkExp))],
  exp60:['مستندات تنتهي خلال 60 يوم',()=>docRows(R().filter(d=>d.exp&&days(d.exp)>=0&&days(d.exp)<=60))],
  expired:['مستندات منتهية',()=>docRows(R().filter(d=>d.exp&&days(d.exp)<0))],
- pend:['مستندات بانتظار الاعتماد',()=>docRows(R().filter(d=>d.status=='review'))],
+
  miss:['طلبات المستندات الناقصة',()=>({cols:['القسم','النوع','ملاحظة','طلبها','التاريخ','الحالة'],rows:(S.reqs||[]).map(r=>{const x=SECS.find(y=>y[0]==r.sec);return[x?x[1]:r.sec,x&&x[3][r.typ-1]||r.typ,r.note||'',r.by,r.at,r.status=='open'?'مفتوح':'اتقفل']})})],
- cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','قيد الاعتماد','مسودة','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=R().filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(d=>d.status=='review').length,L.filter(d=>d.status=='draft').length,L.filter(mkExp).length]})})]};
+ cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=R().filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(mkExp).length]})})]};
 function R(){return ALL||S.docs}
 function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','رُفع بواسطة','تاريخ الرفع','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],upBy(d),upAt(d)||fmt(d.date),d.exp||'',d.size])}}
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة Excel (محتاج إنترنت)'));document.head.appendChild(e)})}
