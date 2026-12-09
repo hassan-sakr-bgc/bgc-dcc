@@ -104,7 +104,7 @@ const sb=CFG.supabaseUrl?{
  async fn2(name,a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/'+name,{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بتيمو';if(/الجلسة/.test(m)){this.sessExp(name||'')}throw new Error(m)}return d},
  async fn(a){const r=await fetch(CFG.supabaseUrl+'/functions/v1/dcc-files',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({...a,token:this.tok()})});
   const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d=null}
-  if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){this.sessExp(f||'')}throw new Error(m)}return d},
+  if(!r.ok||!d||d.error){const m=(d&&d.error)||'تعذر الاتصال بالخادم';if(/الجلسة/.test(m)){this.sessExp((a&&a.action)||'dcc-files')}throw new Error(m)}return d},
  cfail(id,stage,msg){try{const p=this.rpc('log_client_fail',{p_token:this.tok(),p_id:id,p_stage:String(stage||''),p_msg:String(msg||'').slice(0,150)});if(p&&p.catch)p.catch(()=>{})}catch(e){}},
  async attach(id,file,retry){let stage='تجهيز الرفع';let meta=null;
   try{
@@ -169,7 +169,7 @@ async function stampedCopy(d,n){
  const band=stampBand(['رُفع بواسطة: '+who+' — '+dt,'الكود '+codeOf(d)+' · نسخة عرض/طباعة — الأصل محفوظ بدون تعديل']);
  const isPdf=/pdf/i.test(v.mime||'')||/\.pdf$/i.test(v.fname||'');
  if(isPdf){
-  if(!window.PDFLib)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+  if(!window.PDFLib)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js','sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI');
   const pdf=await PDFLib.PDFDocument.load(buf,{ignoreEncryption:true});const png=await pdf.embedPng(band);
   pdf.getPages().forEach(p=>{const sz=p.getSize();const h=Math.min(72,sz.height*0.1);p.drawImage(png,{x:0,y:sz.height-h,width:sz.width,height:h})});
   const out=await pdf.save();return URL.createObjectURL(new Blob([out],{type:'application/pdf'}));
@@ -369,7 +369,7 @@ const REPS={
  cnt:['عدد المستندات لكل قسم',()=>({cols:['القسم','الإجمالي','معتمد','تنتهي ≤30 يوم'],rows:SECS.map(x=>{const L=R().filter(d=>d.sec==x[0]);return[x[1],L.length,L.filter(d=>d.status=='approved').length,L.filter(mkExp).length]})})]};
 function R(){return ALL||S.docs}
 function docRows(L){return{cols:['الكود','المستند','القسم','الحالة','رُفع بواسطة','تاريخ الرفع','تاريخ الانتهاء','الحجم MB'],rows:L.map(d=>[codeOf(d),d.title,(SECS.find(x=>x[0]==d.sec)||[0,''])[1],ST[d.status],upBy(d),upAt(d)||fmt(d.date),d.exp||'',d.size])}}
-function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة Excel (محتاج إنترنت)'));document.head.appendChild(e)})}
+function loadScript(u,ig){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;if(ig){e.integrity=ig;e.crossOrigin='anonymous';e.referrerPolicy='no-referrer'}e.onload=ok;e.onerror=()=>no(new Error('تعذر تحميل مكتبة خارجية (محتاج إنترنت)'));document.head.appendChild(e)})}
 async function reportsView(){let key='exp30';await allDocs();
  const m=modal('');const draw=()=>{const r=REPS[key][1]();
   m.querySelector('.box').innerHTML=`<h3>التقارير</h3><div class="rp-bar"><select id="rk">${Object.entries(REPS).map(([k,v])=>`<option value="${k}" ${k==key?'selected':''}>${v[0]}</option>`).join('')}</select></div>
@@ -378,7 +378,7 @@ async function reportsView(){let key='exp30';await allDocs();
   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="rxl"><i class="fa-solid fa-file-excel"></i> تصدير Excel</button><button class="btn" id="rpd"><i class="fa-solid fa-file-pdf"></i> PDF / طباعة</button><button class="btn" id="rc">إغلاق</button></div>`;
   m.querySelector('#rk').onchange=e=>{key=e.target.value;draw()};m.querySelector('#rc').onclick=()=>m.remove();
   m.querySelector('#rpd').onclick=()=>{document.body.classList.add('printing');m.classList.add('print-me');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');m.classList.remove('print-me')},500)},100)};
-  m.querySelector('#rxl').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  m.querySelector('#rxl').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT');
    const ws=XLSX.utils.aoa_to_sheet([r.cols,...r.rows]);ws['!cols']=r.cols.map(()=>({wch:24}));const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'تقرير');XLSX.writeFile(wb,'BGC-DCC-'+key+'-'+NOW.toISOString().slice(0,10)+'.xlsx')}catch(err){alert(err.message)}b.disabled=false}};
  draw()}
 function toast(t,keep){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;bottom:34px;inset-inline-start:12px;background:#333;color:#fff;padding:8px 12px;border-radius:6px;font-size:12px;z-index:70;max-width:80vw';document.body.appendChild(e)}e.textContent=t;e.style.display='block';clearTimeout(e._t);if(!keep)e._t=setTimeout(()=>e.style.display='none',4000)}
@@ -390,12 +390,12 @@ async function ocrIndex(id){let d=S.docs.find(x=>x.id==id);if(!d){const _L=await
 async function ocrOne(id,file,n,start){if(!CFG.supabaseUrl)return;const isPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name),isImg=/^image\//.test(file.type),isDoc=/\.docx$/i.test(file.name)||/wordprocessingml/.test(file.type),isXls=/\.(xlsx|xls|csv)$/i.test(file.name)||/spreadsheetml|ms-excel|csv/i.test(file.type);if(!isPdf&&!isImg&&!isDoc&&!isXls)return;const key=id+':'+n;
   const sendParts=async(parts)=>{for(let i=0;i<parts.length;i+=50){await api.ocrPages(id,n,parts.slice(i,i+50),parts.length,Math.min(i+50,parts.length),'running')}await api.ocrPages(id,n,[],parts.length,parts.length,'done')};
  try{let ocrN=0;
-  const ld=async()=>{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js')};
+  const ld=async()=>{if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js','sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F')};
   if(isImg){toast('جاري قراءة النص من الصورة...',true);await ld();const r=await Tesseract.recognize(file,'ara+eng');const t=r.data.text.trim();if(t.length<3){toast('مفيش نص واضح في الملف');return}await api.ocrPages(id,n,[{page:1,text:t}],1,1,'done');delete OCRN[key];toast('اتفهرس 1 من 1 صفحة');try{await loadPage();render()}catch(x){}return}
-  if(isDoc){toast('بستخرج نص ملف Word...',true);if(!window.mammoth)await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js');const rr=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const t=(rr.value||'').trim();const parts=[];for(let i=0;i<t.length;i+=15000)parts.push({page:parts.length+1,text:t.slice(i,i+15000)});if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Word ('+parts.length+' جزء) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
-  if(isXls){toast('بستخرج نص ملف Excel...',true);if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'});const parts=[];for(const sn of wb.SheetNames){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[sn],{blankrows:false});const full='['+sn+'] '+csv;for(let i=0;i<full.length;i+=15000)parts.push({page:parts.length+1,text:full.slice(i,i+15000)})}if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Excel ('+wb.SheetNames.length+' شيت) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
-  if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
-  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const realTotal=pdf.numPages,T=Math.min(realTotal,300);let buf=[],done=Math.max(0,Math.min((start||1)-1,T));
+  if(isDoc){toast('بستخرج نص ملف Word...',true);if(!window.mammoth)await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js','sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz');const rr=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const t=(rr.value||'').trim();const parts=[];for(let i=0;i<t.length;i+=15000)parts.push({page:parts.length+1,text:t.slice(i,i+15000)});if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Word ('+parts.length+' جزء) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
+  if(isXls){toast('بستخرج نص ملف Excel...',true);if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT');const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'});const parts=[];for(const sn of wb.SheetNames){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[sn],{blankrows:false});const full='['+sn+'] '+csv;for(let i=0;i<full.length;i+=15000)parts.push({page:parts.length+1,text:full.slice(i,i+15000)})}if(!parts.length)parts.push({page:1,text:'(ملف بدون نص)'});await sendParts(parts);delete OCRN[key];toast('اتفهرس نص Excel ('+wb.SheetNames.length+' شيت) — البحث بقى يلاقيه');try{await loadPage();render()}catch(x){}return}
+  if(!window.pdfjsLib){window.pdfjsLib=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.2.67/pdf.min.mjs');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.2.67/pdf.worker.min.mjs'}
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;const realTotal=pdf.numPages,T=Math.min(realTotal,300);let buf=[],done=Math.max(0,Math.min((start||1)-1,T));
   const flush=async(status)=>{if(buf.length||status){await api.ocrPages(id,n,buf,realTotal,done,status||'running');buf=[]}};
   for(let i=(start&&start>1?start:done+1);i<=T;i++){
    toast('بفهرس صفحة '+i+' من '+T+(realTotal>T?' (الملف '+realTotal+' صفحة)':'')+'...',true);
@@ -487,7 +487,7 @@ function importView(){const u=S.user;
  <div style="margin-top:12px"><button class="btn" id="rc">إغلاق</button></div>`);
  const f=()=>{const sec=SECS.find(s=>s[0]==+m.querySelector('#ps').value);m.querySelector('#pt').innerHTML=sec[3].map((t,i)=>`<option value="${i+1}">${sec[0]}.${i+1} — ${t}</option>`).join('')};m.querySelector('#ps').onchange=f;f();
  m.querySelector('#rc').onclick=()=>m.remove();
- const xl=async()=>{if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js')};
+ const xl=async()=>{if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT')};
  m.querySelector('#tpl').onclick=async()=>{try{await xl();const ws=XLSX.utils.aoa_to_sheet([['القسم','النوع','العنوان','تاريخ الانتهاء','اسم الملف'],[1,1,'عقد مثال — اسم المشروع','2027-01-31','contract1.pdf'],[3,2,'محضر اجتماع العميل — 12 نوفمبر','','meeting12.pdf']]);ws['!cols']=[{wch:8},{wch:8},{wch:50},{wch:16}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'استيراد');XLSX.writeFile(wb,'BGC-DCC-import-template.xlsx')}catch(e){alert(e.message)}};
  const dstr=v=>{if(v==null||v==='')return null;if(typeof v=='number'){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}const t=String(v).trim();return/^\d{4}-\d{2}-\d{2}$/.test(t)?t:null};
  m.querySelector('#xf').onchange=async e=>{const file=e.target.files[0];if(!file)return;const box=m.querySelector('#xp');box.textContent='جاري القراءة...';
