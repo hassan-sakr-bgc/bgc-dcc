@@ -250,7 +250,7 @@ function previewHtml(d){
  ${d.vers.map((v,i)=>`<div class="v"><span class="vn ${i==0?'cur':''}">V${v.n}</span><div>${i==0?'<b>الحالية</b> — ':''}${esc(v.by)}<div style="color:var(--mu);font-size:11px">${fmt(v.date)}${v.at?' · '+new Date(v.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):''} · السبب: ${esc(v.note)}</div>${v.sha?`<div class="code" dir="ltr" style="font-size:10px;color:var(--mu)">SHA-256: ${v.sha.slice(0,16)}…</div>`:''}</div>${v.fname?`<a data-dl="${v.n}">${L>=2?'تحميل':'عرض'}</a>${v.sha?` <a data-vf="${v.n}">تحقق</a>`:''}`:'<span style="color:var(--mu);font-size:11px">بدون ملف</span>'}</div>`).join('')}
  ${ocrH(d)}
  <div class="sec">آخر الحركات</div>
- ${d.log.slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
+ ${(d.log||[]).slice(0,8).map(l=>`<div class="lg"><i class="fa-solid fa-circle" style="color:#17a2b8"></i><span><b>${esc(l.who)}</b> ${esc(l.what)}<div style="color:var(--mu);font-size:11px">${esc(l.at)}</div></span></div>`).join('')}
  </div><div class="foot"><button class="btn p" data-dl="${d.vers[0].n}">${L>=2?'تحميل':'عرض'}</button>${L>=4?'<button class="btn" id="ix">'+(OCRN[d.id+':'+d.vers[0].n]?'كمّل الفهرسة':'فهرسة النص')+'</button><button class="btn" id="sh">مشاركة</button><button class="btn" id="nv">رفع نسخة جديدة</button>':''}<button class="btn" id="tq"><i class="fa-solid fa-robot"></i> اسأل تيمو عن المستند</button></div></div>`}
 function bind(){
  const $=s=>root.querySelectorAll(s);
